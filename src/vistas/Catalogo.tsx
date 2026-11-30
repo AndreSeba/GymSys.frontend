@@ -457,7 +457,7 @@ function FormPlan({
       nombre: nombre.trim(),
       descripcion: limpio(descripcion),
       precio: numero(precio),
-      duracionCantidad: Number(cantidad),
+      duracionCantidad: unidad === 'SinDuracion' ? 0 : Number(cantidad),
       duracionUnidad: unidad,
       disciplinaId: disciplinaId || null,
       horarios: horarios.map((h) => ({ id: h.id, sesiones: clasesDe(h) })),
@@ -505,12 +505,16 @@ function FormPlan({
         </Campo>
         <Campo etiqueta="Duración *" className="col-6 col-md-4">
           <div className="input-group">
-            <input className="form-control" required type="number" min={1} value={cantidad} onChange={(e) => setCantidad(e.target.value)} />
+            {unidad !== 'SinDuracion' && (
+              <input className="form-control" required type="number" min={1} value={cantidad} onChange={(e) => setCantidad(e.target.value)} />
+            )}
             <select className="form-select" value={unidad} onChange={(e) => setUnidad(e.target.value as UnidadDuracion)}>
               <option value="Meses">meses</option>
               <option value="Dias">días</option>
+              <option value="SinDuracion">sin duración</option>
             </select>
           </div>
+          {unidad === 'SinDuracion' && <div className="form-text">Clase suelta o pase por día: se cobra pero no crea ni mueve la vigencia.</div>}
         </Campo>
         <Campo etiqueta="Descripción" className="col-md-8">
           <input className="form-control" value={descripcion} onChange={(e) => setDescripcion(e.target.value)} placeholder="3 clases por semana" />

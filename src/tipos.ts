@@ -1,7 +1,7 @@
 // Espejo de los DTO de la API (PosGym.Application). Las fechas sin hora llegan como 'YYYY-MM-DD'.
 
 export type EstadoMembresia = 'SinPlan' | 'AlDia' | 'PorVencer' | 'Vencido'
-export type UnidadDuracion = 'Dias' | 'Meses'
+export type UnidadDuracion = 'Dias' | 'Meses' | 'SinDuracion'
 export type MedioDePago = 'Efectivo' | 'Qr' | 'Tarjeta'
 export type TipoDescuento = 'Porcentaje' | 'Monto'
 

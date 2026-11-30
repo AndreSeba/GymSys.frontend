@@ -36,6 +36,7 @@ function vigencias(alumno: Alumno | null, planes: Plan[]) {
   const hastaPorDisciplina = new Map<string, string>()
   for (const m of alumno?.membresias ?? []) hastaPorDisciplina.set(m.disciplinaId ?? '', m.vigenteHasta)
   return planes.map((p) => {
+    if (p.duracionUnidad === 'SinDuracion') return null // clase suelta / pase: no crea vigencia
     const clave = p.disciplinaId ?? ''
     const anterior = hastaPorDisciplina.get(clave)
     const desde = anterior && anterior >= hoy ? sumarDias(anterior, 1) : hoy
@@ -68,7 +69,7 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
   // Plan tocado sin alumno elegido: se pregunta para quién es antes de agregarlo.
   const [planSinAlumno, setPlanSinAlumno] = useState<Plan | null>(null)
   // Plan con varios horarios: se pregunta en cuál viene (al agregar o al cambiar desde el carrito).
-  const [planSinHorario, setPlanSinHorario] = useState<{ plan: Plan; alumno: Alumno; itemClave?: string; horarioActualId?: string | null } | null>(null)
+  const [planSinHorario, setPlanSinHorario] = useState<{ plan: Plan; alumno: Alumno | null; itemClave?: string; horarioActualId?: string | null } | null>(null)
   const panelRef = useRef<HTMLDivElement>(null)
 
   // Llegar desde Alumnos con "Cobrar" ya trae al alumno elegido.
@@ -97,13 +98,13 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
   const ordenPlanes = items.filter((i) => i.tipo === 'plan').map((i) => i.clave)
 
   function agregarPlan(p: Plan) {
-    if (!alumno) {
+    if (!alumno && p.duracionUnidad !== 'SinDuracion') {
       setPlanSinAlumno(p)
       return
     }
     pedirHorario(p, alumno)
   }
-  function pedirHorario(p: Plan, a: Alumno) {
+  function pedirHorario(p: Plan, a: Alumno | null) {
     if (p.horarios.length > 1) setPlanSinHorario({ plan: p, alumno: a })
     else agregarItemPlan(p, p.horarios[0] ?? null)
   }
@@ -149,7 +150,7 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
   const problema = (() => {
     if (!caja) return 'La caja está cerrada'
     if (items.length === 0) return 'Agrega un plan o producto'
-    if (planesEnCarrito.length > 0 && !alumno) return 'Elige al alumno para cobrar el plan'
+    if (planesEnCarrito.some((p) => p.duracionUnidad !== 'SinDuracion') && !alumno) return 'Elige al alumno para cobrar el plan'
     if (medio === 'Efectivo' && montoRecibido > 0 && montoRecibido < total) return 'El monto recibido no alcanza'
     if (medio === 'Mixto' && (!(qrMixto > 0) || qrMixto >= total)) return 'Indica cuánto paga por QR en el pago mixto'
     if (conFactura && (!razon.trim() || !nit.trim())) return 'Completa razón social y NIT para la factura'
@@ -269,13 +270,14 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
               <div>
                 {items.map((i) => {
                   const v = i.tipo === 'plan' && alumno ? vistaVigencias[ordenPlanes.indexOf(i.clave)] : null
+                  const sinDuracion = i.plan?.duracionUnidad === 'SinDuracion'
                   const variosHorarios = i.plan && i.plan.horarios.length > 1
                   return (
                     <div key={i.clave} className="fila-lista">
                       <div className="min-w-0 flex-grow-1">
                         <div className="fw-medium lh-sm">{i.nombre}</div>
                         {i.horario &&
-                          (variosHorarios && alumno ? (
+                          (variosHorarios ? (
                             <button
                               type="button"
                               className="btn btn-link btn-sm p-0 text-decoration-none d-inline-flex align-items-center gap-1"
@@ -290,7 +292,7 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
                             </div>
                           ))}
                         <div className="small text-secondary">
-                          {i.tipo === 'plan' ? (v ? `Del ${fecha(v.desde)} al ${fecha(v.hasta)}` : 'Elige al alumno') : `${bs(i.precio)} c/u`}
+                          {i.tipo === 'plan' ? (sinDuracion ? 'Sin duración' : v ? `Del ${fecha(v.desde)} al ${fecha(v.hasta)}` : 'Elige al alumno') : `${bs(i.precio)} c/u`}
                         </div>
                       </div>
                       {i.tipo === 'producto' ? (
@@ -665,12 +667,12 @@ function SelectorHorario({
   onElegir,
 }: {
   plan: Plan
-  alumno: Alumno
+  alumno: Alumno | null
   horarioActualId?: string | null
   onCerrar: () => void
   onElegir: (h: Horario) => void
 }) {
-  const actual = horarioActualId ?? alumno.membresias.find((m) => (m.disciplinaId ?? null) === (plan.disciplinaId ?? null))?.horarioId
+  const actual = horarioActualId ?? alumno?.membresias.find((m) => (m.disciplinaId ?? null) === (plan.disciplinaId ?? null))?.horarioId
   const dosColumnas = plan.horarios.length > 2
   return (
     <Modal
@@ -682,7 +684,7 @@ function SelectorHorario({
       ancho={dosColumnas ? 'md' : 'sm'}
       onCerrar={onCerrar}
     >
-      <div className="small text-secondary mb-2">{alumno.nombre}</div>
+      {alumno && <div className="small text-secondary mb-2">{alumno.nombre}</div>}
       <div className="row g-2">
         {plan.horarios.map((h) => (
           <div key={h.id} className={dosColumnas ? 'col-sm-6' : 'col-12'}>
