@@ -5,7 +5,7 @@ import { bs } from './formato'
 import { Icono, type NombreIcono } from './Icono'
 import { NOMBRE_SISTEMA } from './marca'
 import type { CobroResumen, Inicio as ResumenInicio } from './tipos'
-import { Avatar, Avisos, Confirmaciones, Modal } from './ui'
+import { Avatar, avisar, Avisos, Confirmaciones, Modal } from './ui'
 import { Ajustes } from './vistas/Ajustes'
 import { Alumnos } from './vistas/Alumnos'
 import { Caja } from './vistas/Caja'
@@ -39,6 +39,17 @@ function leerHash(): { ruta: string; param: string | null } {
 /** Ir a otra sección. `param` sirve, por ejemplo, para abrir Cobrar con un alumno ya elegido. */
 export function ir(ruta: Ruta, param?: string) {
   location.hash = `/${ruta}${param ? `/${param}` : ''}`
+}
+
+/* Guarda de ruta: si la dirección pedida (#/ajustes, #/catalogo, una que no existe…) no es de las secciones del usuario,
+   se lo lleva a la suya y se le avisa. Así la URL siempre dice dónde está. (La API vuelve a validar cada pedido.) */
+function GuardaRuta({ pedida, actual }: { pedida: string; actual: string }) {
+  useEffect(() => {
+    if (pedida === actual) return
+    if (pedida) avisar('No tienes acceso a esa sección.', 'error')
+    location.replace(`#/${actual}`)
+  }, [pedida, actual])
+  return null
 }
 
 export function App() {
@@ -192,6 +203,7 @@ export function App() {
 
   return (
     <div className="armazon-gk">
+      <GuardaRuta pedida={hash.ruta} actual={actual.ruta} />
       {/* Barra lateral estilo Gymkhana (AppSidebar) */}
       <aside className={`barra-gk ${colapsada ? 'colapsada' : ''}`}>
         <a href={u.esSuperAdmin ? '#/plataforma' : '#/inicio'} className="barra-gk-cabecera" title={`${NOMBRE_SISTEMA} · ${nombreLugar}`}>
