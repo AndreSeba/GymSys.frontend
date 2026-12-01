@@ -769,7 +769,8 @@ function Usuarios() {
           <thead>
             <tr>
               <th>Nombre</th>
-              <th>Email</th>
+              <th>Usuario</th>
+              <th>Correo</th>
               <th>Rol</th>
               <th>Sucursales</th>
               <th>Estado</th>
@@ -782,6 +783,7 @@ function Usuarios() {
                 <td className="fw-semibold">
                   {u.nombre} {u.id === yo && <span className="small text-secondary fw-normal">(tú)</span>}
                 </td>
+                <td>{u.nombreUsuario}</td>
                 <td>{u.email}</td>
                 <td>{u.rolNombre ?? '—'}</td>
                 <td className="small">{sucursalesDe(u)}</td>
@@ -831,6 +833,7 @@ function FormUsuario({
   onGuardado: () => void
 }) {
   const [nombre, setNombre] = useState(usuario?.nombre ?? '')
+  const [nombreUsuario, setNombreUsuario] = useState(usuario?.nombreUsuario ?? '')
   const [email, setEmail] = useState(usuario?.email ?? '')
   const [rolId, setRolId] = useState(usuario?.rolId ?? roles.find((r) => !r.esSistema)?.id ?? roles[0]?.id ?? '')
   const [activo, setActivo] = useState(usuario?.activo ?? true)
@@ -850,8 +853,8 @@ function FormUsuario({
     const asignadas = rol?.esSistema ? [] : sel
     setGuardando(true)
     try {
-      if (usuario) await api.actualizarUsuario(usuario.id, { nombre: nombre.trim(), email: email.trim(), rolId, activo, nuevaContrasena: contrasena || null, sucursales: asignadas })
-      else await api.crearUsuario({ nombre: nombre.trim(), email: email.trim(), rolId, contrasena, sucursales: asignadas })
+      if (usuario) await api.actualizarUsuario(usuario.id, { nombre: nombre.trim(), nombreUsuario: nombreUsuario.trim(), email: email.trim(), rolId, activo, nuevaContrasena: contrasena || null, sucursales: asignadas })
+      else await api.crearUsuario({ nombre: nombre.trim(), nombreUsuario: nombreUsuario.trim(), email: email.trim(), rolId, contrasena, sucursales: asignadas })
       avisar('Usuario guardado')
       onGuardado()
     } catch (err) {
@@ -876,7 +879,10 @@ function FormUsuario({
         <Campo etiqueta="Nombre *" className="col-sm-6">
           <input className="form-control" required autoFocus value={nombre} onChange={(e) => setNombre(e.target.value)} />
         </Campo>
-        <Campo etiqueta="Email (para entrar) *" className="col-sm-6">
+        <Campo etiqueta="Usuario (para entrar) *" className="col-sm-6" ayuda="3 a 30 letras sin tilde, números, punto o guion.">
+          <input className="form-control" required autoCapitalize="none" spellCheck={false} minLength={3} maxLength={30} value={nombreUsuario} onChange={(e) => setNombreUsuario(e.target.value)} />
+        </Campo>
+        <Campo etiqueta="Correo electrónico *" className="col-sm-6">
           <input className="form-control" required type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
         </Campo>
         <Campo etiqueta="Rol" className="col-sm-6" ayuda={esYo ? 'No puedes cambiar tu propio rol.' : rol ? `${rol.permisos.length} permisos` : undefined}>
@@ -888,8 +894,8 @@ function FormUsuario({
             ))}
           </select>
         </Campo>
-        <Campo etiqueta={usuario ? 'Nueva contraseña (opcional)' : 'Contraseña * (mín. 8)'} className="col-sm-6">
-          <input className="form-control" type="password" autoComplete="new-password" required={!usuario} minLength={8} value={contrasena} onChange={(e) => setContrasena(e.target.value)} />
+        <Campo etiqueta={usuario ? 'Nueva contraseña (opcional)' : 'Contraseña *'} className="col-sm-6" ayuda="Mínimo 10 caracteres, con mayúsculas, minúsculas y números.">
+          <input className="form-control" type="password" autoComplete="new-password" required={!usuario} minLength={usuario && !contrasena ? undefined : 10} value={contrasena} onChange={(e) => setContrasena(e.target.value)} />
         </Campo>
         <div className="col-12">
           <div className="form-label small fw-semibold mb-1">Sucursales donde trabaja</div>

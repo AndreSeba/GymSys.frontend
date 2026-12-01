@@ -468,7 +468,7 @@ export function App() {
             type="button"
             className={`btn-usuario-gk ${menuUsuario ? 'abierto' : ''}`}
             onClick={() => setMenuUsuario((v) => !v)}
-            title={`${u.nombre} (${u.email})`}
+            title={`${u.nombre} (${u.nombreUsuario})`}
           >
             <Avatar nombre={u.nombre} />
             <div className="min-w-0 flex-grow-1 ocultar-colapsado">
@@ -476,7 +476,7 @@ export function App() {
                 {u.nombre}
               </div>
               <div className="text-truncate" style={{ fontSize: '0.72rem', color: 'var(--sidebar-muted)' }}>
-                {u.email}
+                {u.nombreUsuario}
               </div>
             </div>
             <span className="ocultar-colapsado flex-shrink-0" style={{ color: 'var(--sidebar-muted)' }}>

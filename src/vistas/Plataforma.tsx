@@ -10,7 +10,7 @@ export function Plataforma() {
   const pag = usePaginado(gimnasios ?? [])
   const [alta, setAlta] = useState(false)
   const [guardando, setGuardando] = useState(false)
-  const [f, setF] = useState({ nombre: '', adminNombre: '', adminEmail: '', adminContrasena: '' })
+  const [f, setF] = useState({ nombre: '', adminNombre: '', adminNombreUsuario: '', adminEmail: '', adminContrasena: '' })
 
   async function crear(e: FormEvent) {
     e.preventDefault()
@@ -19,7 +19,7 @@ export function Plataforma() {
       await api.altaGimnasio(f)
       avisar(`${f.nombre} dado de alta`)
       setAlta(false)
-      setF({ nombre: '', adminNombre: '', adminEmail: '', adminContrasena: '' })
+      setF({ nombre: '', adminNombre: '', adminNombreUsuario: '', adminEmail: '', adminContrasena: '' })
       void recargar()
     } catch (err) {
       avisarError(err)
@@ -113,11 +113,14 @@ export function Plataforma() {
             <Campo etiqueta="Administrador/a *" className="col-sm-6">
               <input className="form-control" required value={f.adminNombre} onChange={(e) => setF({ ...f, adminNombre: e.target.value })} placeholder="Primer usuario" />
             </Campo>
-            <Campo etiqueta="Email (para entrar) *" className="col-sm-6">
+            <Campo etiqueta="Usuario (para entrar) *" className="col-sm-6" ayuda="3 a 30 letras, números, punto o guion.">
+              <input className="form-control" required autoCapitalize="none" value={f.adminNombreUsuario} onChange={(e) => setF({ ...f, adminNombreUsuario: e.target.value })} />
+            </Campo>
+            <Campo etiqueta="Correo electrónico *" className="col-sm-6">
               <input className="form-control" required type="email" value={f.adminEmail} onChange={(e) => setF({ ...f, adminEmail: e.target.value })} />
             </Campo>
-            <Campo etiqueta="Contraseña inicial * (mín. 8)" className="col-sm-6">
-              <input className="form-control" required minLength={8} type="password" autoComplete="new-password" value={f.adminContrasena} onChange={(e) => setF({ ...f, adminContrasena: e.target.value })} />
+            <Campo etiqueta="Contraseña inicial *" className="col-sm-6" ayuda="Mínimo 10, con mayúsculas, minúsculas y números.">
+              <input className="form-control" required minLength={10} type="password" autoComplete="new-password" value={f.adminContrasena} onChange={(e) => setF({ ...f, adminContrasena: e.target.value })} />
             </Campo>
           </form>
         </Modal>

@@ -5,7 +5,7 @@ import { LEMA_SISTEMA, NOMBRE_SISTEMA } from '../marca'
 import { avisarError } from '../ui'
 
 export function Login() {
-  const [email, setEmail] = useState('')
+  const [usuario, setUsuario] = useState('')
   const [contrasena, setContrasena] = useState('')
   const [enviando, setEnviando] = useState(false)
 
@@ -13,7 +13,7 @@ export function Login() {
     e.preventDefault()
     setEnviando(true)
     try {
-      setSesion(await api.login(email, contrasena))
+      setSesion(await api.login(usuario.trim(), contrasena))
       location.hash = ''
     } catch (err) {
       avisarError(err)
@@ -34,10 +34,19 @@ export function Login() {
             <div className="text-secondary small">{LEMA_SISTEMA}</div>
           </div>
         </div>
-        <label className="form-label small fw-semibold" htmlFor="email">
-          Email
+        <label className="form-label small fw-semibold" htmlFor="usuario">
+          Usuario
         </label>
-        <input id="email" className="form-control form-control-lg mb-3" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
+        <input
+          id="usuario"
+          className="form-control form-control-lg mb-3"
+          autoComplete="username"
+          autoCapitalize="none"
+          spellCheck={false}
+          required
+          value={usuario}
+          onChange={(e) => setUsuario(e.target.value)}
+        />
         <label className="form-label small fw-semibold" htmlFor="contrasena">
           Contraseña
         </label>

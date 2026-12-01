@@ -149,7 +149,7 @@ const qs = (p: Record<string, string | number | boolean | null | undefined>) => 
 
 /* ------------------------------ endpoints ------------------------------ */
 export const api = {
-  login: (email: string, contrasena: string) => pedir<Sesion>('POST', '/auth/login', { email, contrasena }),
+  login: (usuario: string, contrasena: string) => pedir<Sesion>('POST', '/auth/login', { usuario, contrasena }),
   yo: () => pedir<UsuarioSesion>('GET', '/auth/yo'),
 
   inicio: () => pedir<Inicio>('GET', '/inicio'),
@@ -222,8 +222,8 @@ export const api = {
   guardarComprobante: (c: Comprobante) => pedir<AjustesNegocio>('PUT', '/negocio/comprobante', c),
 
   usuarios: () => pedir<Usuario[]>('GET', '/usuarios'),
-  crearUsuario: (u: { nombre: string; email: string; contrasena: string; rolId: string; sucursales: string[] }) => pedir<Usuario>('POST', '/usuarios', u),
-  actualizarUsuario: (id: string, u: { nombre: string; email: string; rolId: string; activo: boolean; nuevaContrasena: string | null; sucursales: string[] }) =>
+  crearUsuario: (u: { nombre: string; nombreUsuario: string; email: string; contrasena: string; rolId: string; sucursales: string[] }) => pedir<Usuario>('POST', '/usuarios', u),
+  actualizarUsuario: (id: string, u: { nombre: string; nombreUsuario: string; email: string; rolId: string; activo: boolean; nuevaContrasena: string | null; sucursales: string[] }) =>
     pedir<Usuario>('PUT', `/usuarios/${id}`, u),
 
   sucursales: () => pedir<Sucursal[]>('GET', '/sucursales'),
@@ -239,7 +239,7 @@ export const api = {
   eliminarRol: (id: string) => pedir<void>('DELETE', `/roles/${id}`),
 
   gimnasios: () => pedir<GimnasioResumen[]>('GET', '/plataforma/gimnasios'),
-  altaGimnasio: (g: { nombre: string; adminNombre: string; adminEmail: string; adminContrasena: string }) =>
+  altaGimnasio: (g: { nombre: string; adminNombre: string; adminNombreUsuario: string; adminEmail: string; adminContrasena: string }) =>
     pedir<GimnasioResumen>('POST', '/plataforma/gimnasios', g),
   estadoGimnasio: (id: string, activo: boolean) => pedir<void>('PUT', `/plataforma/gimnasios/${id}/estado`, { activo }),
 }

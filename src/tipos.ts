@@ -10,6 +10,7 @@ export type Sucursal = { id: string; nombre: string; direccion: string | null; t
 export type UsuarioSesion = {
   id: string
   nombre: string
+  nombreUsuario: string
   email: string
   esSuperAdmin: boolean
   gimnasioId: string | null
@@ -295,7 +296,7 @@ export type Inicio = {
 }
 
 export type DatosGimnasio = { nombre: string; nit: string | null; direccion: string | null; telefono: string | null; pieTicket: string | null }
-export type Usuario = { id: string; nombre: string; email: string; rolId: string | null; rolNombre: string | null; activo: boolean; sucursales: string[] }
+export type Usuario = { id: string; nombre: string; nombreUsuario: string; email: string; rolId: string | null; rolNombre: string | null; activo: boolean; sucursales: string[] }
 export type RolGimnasio = { id: string; nombre: string; descripcion: string | null; esSistema: boolean; permisos: string[]; usuarios: number }
 export type PermisoInfo = { codigo: string; grupo: string; nombre: string; descripcion: string }
 
