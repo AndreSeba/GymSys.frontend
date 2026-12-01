@@ -589,3 +589,12 @@ button.fila-lista:hover { background: var(--bs-tertiary-bg); }
 .pub-foto-disc { width: 64px; height: 64px; border-radius: 14px; object-fit: cover; }
 .pub-pie { text-align: center; padding: 1.5rem 1rem 2.5rem; border-top: 1px solid var(--bs-border-color); color: var(--bs-secondary-color); }
 .pub-boton { display: inline-block; margin-top: 0.8rem; background: var(--pub-color); color: var(--pub-sobre); padding: 0.6rem 1.2rem; border-radius: 999px; font-weight: 600; text-decoration: none; }
+
+.pub-banners { display: flex; gap: 0.75rem; overflow-x: auto; scroll-snap-type: x mandatory; padding: 1rem 1rem 0.25rem; max-width: 960px; margin: 0 auto; }
+.pub-banner { height: min(70vh, 520px); width: auto; max-width: 85vw; border-radius: 14px; scroll-snap-align: center; flex: none; cursor: zoom-in; box-shadow: 0 2px 10px rgba(0,0,0,0.25); }
+.pub-visor { position: fixed; inset: 0; background: rgba(0,0,0,0.88); display: grid; place-items: center; z-index: 50; padding: 0.5rem; cursor: zoom-out; }
+.pub-visor img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 8px; }
+
+.pub-whatsapp { position: fixed; right: 1rem; bottom: 1rem; z-index: 40; display: inline-flex; align-items: center; gap: 0.5rem; background: #25d366; color: #fff; padding: 0.75rem 1.1rem; border-radius: 999px; font-weight: 700; text-decoration: none; box-shadow: 0 4px 14px rgba(0,0,0,0.35); }
+.pub-whatsapp:hover { color: #fff; filter: brightness(1.05); }
+.pub { padding-bottom: 4.5rem; }

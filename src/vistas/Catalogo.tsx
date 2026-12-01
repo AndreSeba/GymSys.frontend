@@ -3,16 +3,16 @@ import { api, puede, sucursalActiva } from '../api'
 import { ir } from '../App'
 import { bs, fecha, hoyIso, limpio, numero } from '../formato'
 import { Icono } from '../Icono'
-import { prepararFoto } from '../imagen'
+import { prepararBanner, prepararFoto } from '../imagen'
 import { DIAS, horaCorta, horaInput, minutos, textoHorario } from '../horarios'
-import type { Clase, Disciplina, Horario, Oferta, Plan, Producto, UnidadDuracion } from '../tipos'
+import type { Banner, Clase, Disciplina, Horario, Oferta, Plan, Producto, UnidadDuracion } from '../tipos'
 import { avisar, avisarError, BotonIcono, Buscador, Campo, Cargando, confirmar, Modal, PuntoEstado, useDatos, usePaginado } from '../ui'
 
-type Pestana = 'disciplinas' | 'planes' | 'ofertas' | 'productos' | 'qr'
+type Pestana = 'disciplinas' | 'planes' | 'ofertas' | 'banners' | 'productos' | 'qr'
 
 /** Catálogo: lo que se vende. Disciplinas (con su semana de clases), planes (con sus horarios) y productos (stock y foto). */
 export function Catalogo({ pestanaInicial }: { pestanaInicial: string | null }) {
-  const resolverPestana = (p: string | null): Pestana => (p === 'productos' || p === 'disciplinas' || p === 'ofertas' || p === 'qr' ? p : 'planes')
+  const resolverPestana = (p: string | null): Pestana => (p === 'productos' || p === 'disciplinas' || p === 'ofertas' || p === 'banners' || p === 'qr' ? p : 'planes')
   const [pestana, setPestana] = useState<Pestana>(() => resolverPestana(pestanaInicial))
 
   useEffect(() => {
@@ -37,6 +37,9 @@ export function Catalogo({ pestanaInicial }: { pestanaInicial: string | null }) 
         <button className={pestana === 'ofertas' ? 'activa' : ''} onClick={() => cambiarPestana('ofertas')}>
           <Icono n="etiqueta" t={16} /> Ofertas
         </button>
+        <button className={pestana === 'banners' ? 'activa' : ''} onClick={() => cambiarPestana('banners')}>
+          <Icono n="qr" t={16} /> Banners
+        </button>
         <button className={pestana === 'productos' ? 'activa' : ''} onClick={() => cambiarPestana('productos')}>
           <Icono n="bolsa" t={16} /> Productos
         </button>
@@ -44,7 +47,7 @@ export function Catalogo({ pestanaInicial }: { pestanaInicial: string | null }) 
           <Icono n="qr" t={16} /> Página y QR
         </button>
       </div>
-      {pestana === 'disciplinas' ? <Disciplinas /> : pestana === 'planes' ? <Planes /> : pestana === 'ofertas' ? <Ofertas /> : pestana === 'qr' ? <PaginaQr /> : <Productos />}
+      {pestana === 'disciplinas' ? <Disciplinas /> : pestana === 'planes' ? <Planes /> : pestana === 'ofertas' ? <Ofertas /> : pestana === 'banners' ? <Banners /> : pestana === 'qr' ? <PaginaQr /> : <Productos />}
     </div>
   )
 }
@@ -1219,6 +1222,11 @@ function PaginaQr() {
   const sucursal = sucursalActiva()
   const enlace = sucursal && sucursal !== 'todas' ? `${location.origin}${location.pathname}#/info/${sucursal}` : null
   const [qr, setQr] = useState<string | null>(null)
+  const [sinTelefono, setSinTelefono] = useState(false)
+
+  useEffect(() => {
+    if (sucursal && sucursal !== 'todas') api.paginaPublica(sucursal).then((p) => setSinTelefono(!p.telefono), () => {})
+  }, [sucursal])
 
   useEffect(() => {
     setQr(null)
@@ -1260,6 +1268,13 @@ function PaginaQr() {
 
   return (
     <div className="row g-3">
+      {sinTelefono && (
+        <div className="col-12">
+          <div className="alert alert-warning mb-0">
+            El botón de WhatsApp de la página no aparece porque falta el teléfono. Ponlo en <a href="#/ajustes/sucursales">Configuración → Sucursales</a> (o en los datos del negocio) con el número de WhatsApp, por ejemplo 70012345.
+          </div>
+        </div>
+      )}
       <div className="col-lg-5">
         <section className="card p-3 text-center">
           {qr ? <img src={qr} alt="Código QR de la página" style={{ width: '100%', maxWidth: 320, margin: '0 auto' }} /> : <Cargando />}
@@ -1290,5 +1305,125 @@ function PaginaQr() {
         </section>
       </div>
     </div>
+  )
+}
+
+/* ------------------------------ banners (afiches de la página pública) ------------------------------ */
+function Banners() {
+  const editar = puede('catalogo.editar')
+  const [lista, recargar] = useDatos(() => api.banners())
+  const [subiendo, setSubiendo] = useState(false)
+  const [editando, setEditando] = useState<Banner | null>(null)
+
+  async function subir(archivos: FileList | null) {
+    if (!archivos?.length) return
+    setSubiendo(true)
+    try {
+      for (const archivo of Array.from(archivos)) {
+        const titulo = archivo.name.replace(/\.[^.]+$/, '').slice(0, 80) || 'Banner'
+        await api.crearBanner({ titulo, imagen: await prepararBanner(archivo) })
+      }
+      avisar('Banner agregado')
+      void recargar()
+    } catch (e) {
+      avisarError(e)
+    } finally {
+      setSubiendo(false)
+    }
+  }
+
+  async function mover(i: number, delta: number) {
+    if (!lista) return
+    const ids = lista.map((b) => b.id)
+    const j = i + delta
+    if (j < 0 || j >= ids.length) return
+    ;[ids[i], ids[j]] = [ids[j]!, ids[i]!]
+    try {
+      await api.ordenarBanners(ids)
+      void recargar()
+    } catch (e) {
+      avisarError(e)
+    }
+  }
+
+  async function alternar(b: Banner) {
+    try {
+      await api.estadoBanner(b.id, !b.activo)
+      void recargar()
+    } catch (e) {
+      avisarError(e)
+    }
+  }
+
+  async function eliminar(b: Banner) {
+    if (!(await confirmar({ titulo: `¿Eliminar el banner ${b.titulo}?`, mensaje: 'Deja de verse en la página pública.', aceptar: 'Eliminar', peligro: true }))) return
+    try {
+      await api.eliminarBanner(b.id)
+      void recargar()
+    } catch (e) {
+      avisarError(e)
+    }
+  }
+
+  async function renombrar(b: Banner, titulo: string) {
+    try {
+      await api.actualizarBanner(b.id, { titulo: titulo.trim(), imagen: null })
+      setEditando(null)
+      void recargar()
+    } catch (e) {
+      avisarError(e)
+    }
+  }
+
+  return (
+    <section className="card">
+      <div className="p-3 border-bottom d-flex justify-content-between align-items-center gap-2 flex-wrap">
+        <span className="small text-secondary">Afiches como los de Instagram (horarios, precios, promos). Se ven arriba en la página del QR, en este orden.</span>
+        {editar && (
+          <label className={`btn btn-primary btn-sm mb-0 ${subiendo ? 'disabled' : ''}`}>
+            <Icono n="mas" t={16} /> {subiendo ? 'Subiendo…' : 'Subir imágenes'}
+            <input type="file" accept="image/*" multiple hidden onChange={(e) => void subir(e.target.files)} />
+          </label>
+        )}
+      </div>
+      {!lista ? (
+        <Cargando />
+      ) : lista.length === 0 ? (
+        <div className="p-3 small text-secondary">Todavía no hay banners.</div>
+      ) : (
+        <div className="p-3 d-grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))' }}>
+          {lista.map((b, i) => (
+            <div key={b.id} className={`border rounded overflow-hidden ${b.activo ? '' : 'opacity-50'}`}>
+              <img src={b.imagen} alt={b.titulo} style={{ width: '100%', height: 220, objectFit: 'cover', objectPosition: 'top' }} />
+              <div className="p-2">
+                {editando?.id === b.id ? (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault()
+                      void renombrar(b, editando.titulo)
+                    }}
+                  >
+                    <input className="form-control form-control-sm" autoFocus required maxLength={80} value={editando.titulo} onChange={(e) => setEditando({ ...editando, titulo: e.target.value })} onBlur={() => setEditando(null)} />
+                  </form>
+                ) : (
+                  <div className="small fw-semibold text-truncate" title={b.titulo}>
+                    {b.titulo} {!b.activo && <span className="badge text-bg-secondary">Oculto</span>}
+                  </div>
+                )}
+                {editar && (
+                  <div className="d-flex gap-1 mt-1">
+                    <BotonIcono icono="arriba" titulo="Subir" onClick={() => mover(i, -1)} />
+                    <BotonIcono icono="abajo" titulo="Bajar" onClick={() => mover(i, 1)} />
+                    <BotonIcono icono="editar" titulo="Cambiar título" tono="aviso" onClick={() => setEditando(b)} />
+                    <BotonIcono icono="encender" titulo={b.activo ? 'Ocultar' : 'Mostrar'} tono={b.activo ? 'normal' : 'exito'} onClick={() => alternar(b)} />
+                    <BotonIcono icono="basura" titulo="Eliminar" tono="peligro" onClick={() => eliminar(b)} />
+                  </div>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
   )
 }

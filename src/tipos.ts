@@ -146,6 +146,8 @@ export type Oferta = {
 }
 export type GuardarOferta = Pick<Oferta, 'nombre' | 'descripcion' | 'tipo' | 'valor' | 'desde' | 'hasta' | 'planIds'>
 
+export type Banner = { id: string; titulo: string; imagen: string; orden: number; activo: boolean }
+
 export type PlanPublico = { nombre: string; descripcion: string | null; precio: number; duracionTexto: string; imagen: string | null; horarios: string[] }
 export type PaginaPublica = {
   gimnasio: string
@@ -157,6 +159,7 @@ export type PaginaPublica = {
   ofertas: { nombre: string; descripcion: string | null; descuento: string; hasta: string | null; planes: string[] }[]
   disciplinas: { nombre: string; descripcion: string | null; imagen: string | null; duracionClaseMinutos: number; planes: PlanPublico[] }[]
   otrosPlanes: PlanPublico[]
+  banners: { titulo: string; imagen: string }[]
   talleres: {
     nombre: string
     descripcion: string | null

@@ -1,6 +1,6 @@
 import type {
   AjustesNegocio, Alumno, AlumnoFicha, Apariencia, Egreso, FilaImportar, Planilla, ResultadoImportacion, TipoEgreso, CobroResumen, Comprobante, DatosNegocio, Disciplina, EstadoMembresia, GuardarDisciplina, GimnasioResumen, GuardarAlumno, GuardarPlan,
-  GuardarOferta, GuardarProducto, HistorialVentas, Oferta, PaginaPublica, Inicio, MedioDePago, NuevoCobro, PendienteFactura, PermisoInfo, Plan, Producto, ReporteTurno, RolGimnasio, Sesion, Ticket,
+  Banner, GuardarOferta, GuardarProducto, HistorialVentas, Oferta, PaginaPublica, Inicio, MedioDePago, NuevoCobro, PendienteFactura, PermisoInfo, Plan, Producto, ReporteTurno, RolGimnasio, Sesion, Ticket,
   Sucursal, TurnoCaja, Usuario, UsuarioSesion,
 } from './tipos'
 
@@ -180,6 +180,12 @@ export const api = {
   actualizarOferta: (id: string, o: GuardarOferta) => pedir<Oferta>('PUT', `/ofertas/${id}`, o),
   estadoOferta: (id: string, activo: boolean) => pedir<Oferta>('PUT', `/ofertas/${id}/estado`, { activo }),
   eliminarOferta: (id: string) => pedir<void>('DELETE', `/ofertas/${id}`),
+  banners: () => pedir<Banner[]>('GET', '/banners'),
+  crearBanner: (b: { titulo: string; imagen: string }) => pedir<Banner>('POST', '/banners', b),
+  actualizarBanner: (id: string, b: { titulo: string; imagen: string | null }) => pedir<Banner>('PUT', `/banners/${id}`, b),
+  estadoBanner: (id: string, activo: boolean) => pedir<Banner>('PUT', `/banners/${id}/estado`, { activo }),
+  ordenarBanners: (ids: string[]) => pedir<void>('PUT', '/banners/orden', { ids }),
+  eliminarBanner: (id: string) => pedir<void>('DELETE', `/banners/${id}`),
   /** La página que ve el público al escanear el QR: no necesita sesión. */
   paginaPublica: (sucursalId: string) => pedir<PaginaPublica>('GET', `/publico/${sucursalId}`),
 

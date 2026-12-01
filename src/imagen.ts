@@ -29,3 +29,28 @@ function cargar(url: string): Promise<HTMLImageElement> {
     img.src = url
   })
 }
+
+/** Para afiches y banners: se achica a `ancho` px de ancho máximo SIN recortar y se guarda en webp (o jpeg). */
+export async function prepararBanner(archivo: File, ancho = 1080): Promise<string> {
+  if (!archivo.type.startsWith('image/')) throw new Error('Elige una imagen (el afiche o banner).')
+  const url = URL.createObjectURL(archivo)
+  try {
+    const img = await cargar(url)
+    const escala = Math.min(1, ancho / img.width)
+    const lienzo = document.createElement('canvas')
+    lienzo.width = Math.round(img.width * escala)
+    lienzo.height = Math.round(img.height * escala)
+    const ctx = lienzo.getContext('2d')!
+    ctx.fillStyle = '#fff'
+    ctx.fillRect(0, 0, lienzo.width, lienzo.height)
+    ctx.drawImage(img, 0, 0, lienzo.width, lienzo.height)
+    for (const calidad of [0.85, 0.7, 0.55]) {
+      const webp = lienzo.toDataURL('image/webp', calidad)
+      const salida = webp.startsWith('data:image/webp') ? webp : lienzo.toDataURL('image/jpeg', calidad)
+      if (salida.length < 880_000) return salida
+    }
+    throw new Error('La imagen es demasiado pesada. Prueba con una más chica.')
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}

@@ -184,6 +184,7 @@ const TRAZOS: Record<string, ReactNode> = {
     </>
   ),
   abajo: <path d="m6 9 6 6 6-6" />,
+  arriba: <path d="m6 15 6-6 6 6" />,
   ok: <path d="m5 12.5 4.5 4.5L19 7.5" />,
   edificio: (
     <>
