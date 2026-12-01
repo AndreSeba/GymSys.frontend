@@ -236,7 +236,7 @@ export type ReporteTurno = { gimnasio: string; turno: TurnoCaja; egresos: Egreso
 export type Pago = { medio: MedioDePago; monto: number }
 export type NuevoCobro = {
   alumnoId: string | null
-  lineas: { planId?: string; horarioId?: string | null; productoId?: string; cantidad: number }[]
+  lineas: { planId?: string; horarioId?: string | null; productoId?: string; cantidad: number; clases?: number; precioPorClase?: number }[]
   descuento: { tipo: TipoDescuento; valor: number; motivo: string | null } | null
   /** Oferta vigente: el servidor calcula el descuento (solo sobre los planes a los que aplica). */
   ofertaId?: string | null
