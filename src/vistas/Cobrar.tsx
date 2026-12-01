@@ -21,6 +21,8 @@ type Item = {
   horario?: Horario | null
   /** Cobro por clases sueltas (monto libre): para quien paga por clase o no completa el plan. */
   porClases?: { clases: string; monto: string }
+  /** Lo que realmente pagó y hasta cuándo queda vigente (3 meses por 1100, 2 semanas, etc.). Solo con permiso de descuento. */
+  libre?: { monto: string; hasta: string }
 }
 type Medio = MedioDePago | 'Mixto'
 
@@ -32,22 +34,22 @@ const DESCUENTOS_RAPIDOS = [10, 20, 50]
 
 // Un plan cobrado "por clases" usa lo que escribió la cajera (N clases × monto); el resto, el precio del catálogo.
 const clasesDe = (i: Item) => (i.porClases ? Math.max(Math.floor(numero(i.porClases.clases)) || 0, 0) : i.cantidad)
-const precioDe = (i: Item) => (i.porClases ? r2(Math.max(numero(i.porClases.monto) || 0, 0)) : i.precio)
+const precioDe = (i: Item) => (i.porClases ? r2(Math.max(numero(i.porClases.monto) || 0, 0)) : i.libre ? r2(Math.max(numero(i.libre.monto) || 0, 0)) : i.precio)
 const totalDe = (i: Item) => r2(precioDe(i) * clasesDe(i))
 
 /* Vista previa de la vigencia, con la misma regla que el servidor (Alumno.InicioDeNuevaMembresia y Plan.CalcularFin).
    Cada disciplina tiene su propia vigencia: Hipopresivos no se corre por lo que vence Embarazo.
    El valor que vale es el que devuelve el servidor en el ticket. */
-function vigencias(alumno: Alumno | null, planes: { plan: Plan; porClases: boolean }[]) {
+function vigencias(alumno: Alumno | null, planes: { plan: Plan; porClases: boolean; hastaLibre?: string }[]) {
   const hoy = hoyIso()
   const hastaPorDisciplina = new Map<string, string>()
   for (const m of alumno?.membresias ?? []) hastaPorDisciplina.set(m.disciplinaId ?? '', m.vigenteHasta)
-  return planes.map(({ plan: p, porClases }) => {
+  return planes.map(({ plan: p, porClases, hastaLibre }) => {
     if (porClases || p.duracionUnidad === 'SinDuracion') return null // clase suelta / pase / por clases: no crea vigencia
     const clave = p.disciplinaId ?? ''
     const anterior = hastaPorDisciplina.get(clave)
     const desde = anterior && anterior >= hoy ? sumarDias(anterior, 1) : hoy
-    const hasta = p.duracionUnidad === 'Meses' ? sumarDias(sumarMeses(desde, p.duracionCantidad), -1) : sumarDias(desde, p.duracionCantidad - 1)
+    const hasta = hastaLibre && /^\d{4}-\d{2}-\d{2}$/.test(hastaLibre) ? hastaLibre : p.duracionUnidad === 'Meses' ? sumarDias(sumarMeses(desde, p.duracionCantidad), -1) : sumarDias(desde, p.duracionCantidad - 1)
     hastaPorDisciplina.set(clave, hasta)
     return { desde, hasta }
   })
@@ -100,7 +102,7 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
   // Ofertas que aplican a este carrito: el descuento va solo sobre las líneas de plan incluidas (igual que en el servidor).
   const ofertasAplicables = (ofertas ?? [])
     .map((o) => {
-      const base = items.reduce((s, i) => (i.tipo === 'plan' && (o.planIds.length === 0 || o.planIds.includes(i.id)) ? s + totalDe(i) : s), 0)
+      const base = items.reduce((s, i) => (i.tipo === 'plan' && !i.libre && (o.planIds.length === 0 || o.planIds.includes(i.id)) ? s + totalDe(i) : s), 0)
       const monto = base <= 0 ? 0 : o.tipo === 'Porcentaje' ? r2((base * o.valor) / 100) : Math.min(o.valor, base)
       return { oferta: o, monto }
     })
@@ -116,9 +118,9 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
   const qrMixto = Math.min(Math.max(numero(mixtoQr) || 0, 0), total)
 
   const vistaVigencias = useMemo(
-    () => vigencias(alumno, items.filter((i) => i.tipo === 'plan').map((i) => ({ plan: i.plan!, porClases: !!i.porClases }))),
+    () => vigencias(alumno, items.filter((i) => i.tipo === 'plan').map((i) => ({ plan: i.plan!, porClases: !!i.porClases, hastaLibre: i.libre?.hasta }))),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [alumno, items.map((i) => i.id + (i.porClases ? '*' : '')).join()],
+    [alumno, items.map((i) => i.id + (i.porClases ? '*' : '') + (i.libre?.hasta ?? '')).join()],
   )
 
   // Propone sola la mejor oferta mientras la cajera no haya puesto un descuento a mano ni quitado la oferta.
@@ -151,7 +153,13 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
     setItems((l) => l.map((i) => (i.clave === clave ? { ...i, horario } : i)))
   }
   function alternarPorClases(clave: string) {
-    setItems((l) => l.map((i) => (i.clave !== clave ? i : i.porClases ? { ...i, porClases: undefined } : { ...i, porClases: { clases: '1', monto: '' } })))
+    setItems((l) => l.map((i) => (i.clave !== clave ? i : i.porClases ? { ...i, porClases: undefined } : { ...i, libre: undefined, porClases: { clases: '1', monto: '' } })))
+  }
+  function alternarLibre(clave: string, propuesta: string) {
+    setItems((l) => l.map((i) => (i.clave !== clave ? i : i.libre ? { ...i, libre: undefined } : { ...i, porClases: undefined, libre: { monto: String(i.precio), hasta: propuesta } })))
+  }
+  function editarLibre(clave: string, cambio: Partial<{ monto: string; hasta: string }>) {
+    setItems((l) => l.map((i) => (i.clave === clave && i.libre ? { ...i, libre: { ...i.libre, ...cambio } } : i)))
   }
   function editarPorClases(clave: string, cambio: Partial<{ clases: string; monto: string }>) {
     setItems((l) => l.map((i) => (i.clave === clave && i.porClases ? { ...i, porClases: { ...i.porClases, ...cambio } } : i)))
@@ -192,6 +200,12 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
   const problema = (() => {
     if (!caja) return 'La caja está cerrada'
     if (items.length === 0) return 'Agrega un plan o producto'
+    const malLibre = items.find((i) => {
+      if (!i.libre) return false
+      const v = vistaVigencias[ordenPlanes.indexOf(i.clave)]
+      return !(precioDe(i) > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(i.libre.hasta) || (v != null && i.libre.hasta < v.desde)
+    })
+    if (malLibre) return `Indica el monto y una fecha de vigencia válida para ${malLibre.nombre}`
     const malPorClases = items.find((i) => i.porClases && (clasesDe(i) < 1 || clasesDe(i) > 99 || !(precioDe(i) > 0)))
     if (malPorClases) return `Indica las clases y el monto por clase de ${malPorClases.nombre}`
     if (items.some((i) => i.tipo === 'plan' && !i.porClases && i.plan!.duracionUnidad !== 'SinDuracion') && !alumno) return 'Elige al alumno para cobrar el plan'
@@ -216,7 +230,7 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
       alumnoId: alumno?.id ?? null,
       lineas: items.map((i) =>
         i.tipo === 'plan'
-          ? { planId: i.id, horarioId: i.horario?.id ?? null, cantidad: 1, ...(i.porClases ? { clases: clasesDe(i), precioPorClase: precioDe(i) } : {}) }
+          ? { planId: i.id, horarioId: i.horario?.id ?? null, cantidad: 1, ...(i.porClases ? { clases: clasesDe(i), precioPorClase: precioDe(i) } : {}), ...(i.libre ? { montoLibre: precioDe(i), vigenteHasta: i.libre.hasta } : {}) }
           : { productoId: i.id, cantidad: i.cantidad },
       ),
       descuento: !ofertaActiva && descuento > 0 && descTipo ? { tipo: descTipo, valor: valorDesc, motivo: limpio(descMotivo) } : null,
@@ -348,6 +362,24 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
                             </label>
                           </div>
                         )}
+                        {i.tipo === 'plan' && !i.plan?.esTaller && !sinDuracion && !i.porClases && puedeDescontar && (
+                          <div className="form-check form-switch mt-1">
+                            <input className="form-check-input" type="checkbox" id={`lb-${i.clave}`} checked={!!i.libre} onChange={() => alternarLibre(i.clave, v?.hasta ?? '')} />
+                            <label className="form-check-label small" htmlFor={`lb-${i.clave}`}>
+                              Monto y vigencia libres
+                            </label>
+                          </div>
+                        )}
+                        {i.libre && (
+                          <div className="d-flex align-items-center gap-1 mt-1 flex-wrap">
+                            <div className="input-group input-group-sm" style={{ width: 118 }}>
+                              <span className="input-group-text">Bs</span>
+                              <input className="form-control" inputMode="decimal" aria-label="Monto cobrado" placeholder="0" value={i.libre.monto} onChange={(e) => editarLibre(i.clave, { monto: e.target.value })} />
+                            </div>
+                            <span className="small">hasta</span>
+                            <input className="form-control form-control-sm" style={{ width: 142 }} type="date" aria-label="Vigente hasta" value={i.libre.hasta} onChange={(e) => editarLibre(i.clave, { hasta: e.target.value })} />
+                          </div>
+                        )}
                         {i.porClases && (
                           <div className="d-flex align-items-center gap-1 mt-1 flex-wrap">
                             <input
@@ -374,7 +406,7 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
                           </div>
                         )}
                         <div className="small text-secondary">
-                          {i.tipo === 'plan' ? (i.porClases ? 'Por clases · no cambia la vigencia' : sinDuracion ? 'Sin duración' : v ? `Del ${fecha(v.desde)} al ${fecha(v.hasta)}` : 'Elige al alumno') : `${bs(i.precio)} c/u`}
+                          {i.tipo === 'plan' ? (i.porClases ? 'Por clases · no cambia la vigencia' : i.libre && v ? `Del ${fecha(v.desde)} al ${fecha(v.hasta)} · monto libre` : sinDuracion ? 'Sin duración' : v ? `Del ${fecha(v.desde)} al ${fecha(v.hasta)}` : 'Elige al alumno') : `${bs(i.precio)} c/u`}
                         </div>
                       </div>
                       {i.tipo === 'producto' ? (
