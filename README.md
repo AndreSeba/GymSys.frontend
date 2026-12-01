@@ -1,6 +1,6 @@
-# POS Gym — Frontend (nombre provisional)
+# GymSys — Frontend
 
-Web de POS Gym: cobrar, alumnos, caja, catálogo (disciplinas, planes, productos), ventas y ajustes. Se adapta a celular.
+Web de GymSys: cobrar, alumnos, caja, catálogo (disciplinas, planes, productos), ventas y ajustes. Se adapta a celular.
 La API está en el proyecto hermano [`../PosGym-Backend`](../PosGym-Backend).
 
 | | |
