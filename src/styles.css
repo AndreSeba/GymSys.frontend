@@ -564,3 +564,28 @@ button.fila-lista:hover { background: var(--bs-tertiary-bg); }
   transition: border-color 0.15s ease, transform 0.1s ease;
 }
 .fila-desglose-gk:hover { border-color: var(--bs-primary); color: inherit; }
+
+/* ------------------------------ página pública (QR) ------------------------------ */
+.pub { min-height: 100vh; background: var(--bs-body-bg); color: var(--bs-body-color); }
+.pub-centro { min-height: 60vh; display: grid; place-content: center; text-align: center; padding: 1rem; }
+.pub-cabecera { background: var(--pub-color); color: var(--pub-sobre); padding: 1.25rem 1rem; display: flex; align-items: center; gap: 0.9rem; }
+.pub-cabecera h1 { font-size: 1.35rem; margin: 0; font-weight: 700; }
+.pub-sub { opacity: 0.85; font-size: 0.9rem; }
+.pub-logo { width: 54px; height: 54px; border-radius: 12px; object-fit: cover; background: #fff; }
+.pub-contenido { max-width: 960px; margin: 0 auto; padding: 1rem 1rem 2rem; }
+.pub-contenido section { margin-top: 1.5rem; }
+.pub-contenido h2 { font-size: 1.15rem; font-weight: 700; margin-bottom: 0.6rem; }
+.pub-rejilla { display: grid; gap: 0.8rem; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+.pub-tarjeta { border: 1px solid var(--bs-border-color); border-radius: 14px; overflow: hidden; background: var(--bs-body-bg); display: flex; flex-direction: column; }
+.pub-foto { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+.pub-cuerpo { padding: 0.75rem 0.9rem 0.9rem; }
+.pub-cuerpo h3 { font-size: 1rem; font-weight: 600; margin: 0 0 0.25rem; }
+.pub-precio { font-size: 1.2rem; font-weight: 700; }
+.pub-horarios { list-style: none; padding: 0; margin: 0.3rem 0 0; display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.pub-horarios li { font-size: 0.8rem; background: var(--bs-secondary-bg); border-radius: 999px; padding: 0.15rem 0.6rem; }
+.pub-oferta { background: var(--pub-color); color: var(--pub-sobre); border-radius: 14px; padding: 0.9rem 1rem; }
+.pub-oferta-valor { font-size: 1.4rem; font-weight: 800; line-height: 1.1; }
+.pub-disciplina { display: flex; align-items: center; gap: 0.8rem; margin-bottom: 0.7rem; }
+.pub-foto-disc { width: 64px; height: 64px; border-radius: 14px; object-fit: cover; }
+.pub-pie { text-align: center; padding: 1.5rem 1rem 2.5rem; border-top: 1px solid var(--bs-border-color); color: var(--bs-secondary-color); }
+.pub-boton { display: inline-block; margin-top: 0.8rem; background: var(--pub-color); color: var(--pub-sobre); padding: 0.6rem 1.2rem; border-radius: 999px; font-weight: 600; text-decoration: none; }

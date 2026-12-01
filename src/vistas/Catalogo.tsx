@@ -1,18 +1,18 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { api, puede } from '../api'
+import { api, puede, sucursalActiva } from '../api'
 import { ir } from '../App'
-import { bs, limpio, numero } from '../formato'
+import { bs, fecha, hoyIso, limpio, numero } from '../formato'
 import { Icono } from '../Icono'
 import { prepararFoto } from '../imagen'
 import { DIAS, horaCorta, horaInput, minutos, textoHorario } from '../horarios'
-import type { Clase, Disciplina, Horario, Plan, Producto, UnidadDuracion } from '../tipos'
+import type { Clase, Disciplina, Horario, Oferta, Plan, Producto, UnidadDuracion } from '../tipos'
 import { avisar, avisarError, BotonIcono, Buscador, Campo, Cargando, confirmar, Modal, PuntoEstado, useDatos, usePaginado } from '../ui'
 
-type Pestana = 'disciplinas' | 'planes' | 'productos'
+type Pestana = 'disciplinas' | 'planes' | 'ofertas' | 'productos' | 'qr'
 
 /** Catálogo: lo que se vende. Disciplinas (con su semana de clases), planes (con sus horarios) y productos (stock y foto). */
 export function Catalogo({ pestanaInicial }: { pestanaInicial: string | null }) {
-  const resolverPestana = (p: string | null): Pestana => (p === 'productos' || p === 'disciplinas' ? p : 'planes')
+  const resolverPestana = (p: string | null): Pestana => (p === 'productos' || p === 'disciplinas' || p === 'ofertas' || p === 'qr' ? p : 'planes')
   const [pestana, setPestana] = useState<Pestana>(() => resolverPestana(pestanaInicial))
 
   useEffect(() => {
@@ -34,11 +34,17 @@ export function Catalogo({ pestanaInicial }: { pestanaInicial: string | null }) 
         <button className={pestana === 'planes' ? 'activa' : ''} onClick={() => cambiarPestana('planes')}>
           <Icono n="pesa" t={16} /> Planes
         </button>
+        <button className={pestana === 'ofertas' ? 'activa' : ''} onClick={() => cambiarPestana('ofertas')}>
+          <Icono n="etiqueta" t={16} /> Ofertas
+        </button>
         <button className={pestana === 'productos' ? 'activa' : ''} onClick={() => cambiarPestana('productos')}>
           <Icono n="bolsa" t={16} /> Productos
         </button>
+        <button className={pestana === 'qr' ? 'activa' : ''} onClick={() => cambiarPestana('qr')}>
+          <Icono n="qr" t={16} /> Página y QR
+        </button>
       </div>
-      {pestana === 'disciplinas' ? <Disciplinas /> : pestana === 'planes' ? <Planes /> : <Productos />}
+      {pestana === 'disciplinas' ? <Disciplinas /> : pestana === 'planes' ? <Planes /> : pestana === 'ofertas' ? <Ofertas /> : pestana === 'qr' ? <PaginaQr /> : <Productos />}
     </div>
   )
 }
@@ -221,6 +227,7 @@ function FormDisciplina({ disciplina, onCerrar, onGuardado }: { disciplina?: Dis
   const [descripcion, setDescripcion] = useState(disciplina?.descripcion ?? '')
   const [duracion, setDuracion] = useState(String(disciplina?.duracionClaseMinutos ?? 60))
   const [evitarChoques, setEvitarChoques] = useState(disciplina?.evitarChoques ?? true)
+  const [foto, setFoto] = useState<string | null>(disciplina?.imagen ?? null)
   const [guardando, setGuardando] = useState(false)
 
   async function guardar(e: FormEvent) {
@@ -228,8 +235,8 @@ function FormDisciplina({ disciplina, onCerrar, onGuardado }: { disciplina?: Dis
     const datos = { nombre: nombre.trim(), descripcion: limpio(descripcion), duracionClaseMinutos: Number(duracion), evitarChoques }
     setGuardando(true)
     try {
-      if (disciplina) await api.actualizarDisciplina(disciplina.id, datos)
-      else await api.crearDisciplina(datos)
+      const guardada = disciplina ? await api.actualizarDisciplina(disciplina.id, datos) : await api.crearDisciplina(datos)
+      if (foto !== (disciplina?.imagen ?? null)) await api.imagenDisciplina(guardada.id, foto)
       avisar('Disciplina guardada')
       onGuardado()
     } catch (err) {
@@ -260,6 +267,9 @@ function FormDisciplina({ disciplina, onCerrar, onGuardado }: { disciplina?: Dis
         <Campo etiqueta="Descripción" className="col-12">
           <input className="form-control" value={descripcion} onChange={(e) => setDescripcion(e.target.value)} placeholder="Opcional" />
         </Campo>
+        <div className="col-12">
+          <CampoFoto foto={foto} onCambio={setFoto} nombre={nombre} />
+        </div>
         <div className="col-12">
           <div className="form-check form-switch">
             <input className="form-check-input" type="checkbox" id="evitarChoques" checked={evitarChoques} onChange={(e) => setEvitarChoques(e.target.checked)} />
@@ -350,12 +360,27 @@ function Planes() {
               {pag.visibles.map((p) => (
                 <tr key={p.id} className={p.activo ? '' : 'anulado'}>
                   <td>
-                    <div className="fw-semibold">{p.nombre}</div>
+                    <div className="fw-semibold">
+                      {p.nombre} {p.esTaller && <span className="badge text-bg-info ms-1">Taller</span>}
+                    </div>
                     {p.descripcion && <div className="small text-secondary">{p.descripcion}</div>}
                   </td>
                   <td>{p.disciplinaNombre ?? <span className="text-secondary">—</span>}</td>
                   <td className="small">
-                    {p.horarios.length === 0 ? (
+                    {p.esTaller ? (
+                      <>
+                        <div className="text-nowrap">
+                          {fecha(p.fechaInicio)}
+                          {p.fechaFin && p.fechaFin !== p.fechaInicio ? ` al ${fecha(p.fechaFin)}` : ''}
+                        </div>
+                        {p.detalleHorario && <div className="text-nowrap">{p.detalleHorario}</div>}
+                        {p.cupo != null && (
+                          <div className={`text-nowrap ${p.inscritos >= p.cupo ? 'text-danger' : 'text-secondary'}`}>
+                            {p.inscritos} de {p.cupo} inscritos
+                          </div>
+                        )}
+                      </>
+                    ) : p.horarios.length === 0 ? (
                       <span className="text-secondary">Libre</span>
                     ) : (
                       p.horarios.map((h) => (
@@ -365,7 +390,7 @@ function Planes() {
                       ))
                     )}
                   </td>
-                  <td className="text-nowrap">{p.duracionTexto}</td>
+                  <td className="text-nowrap">{p.esTaller ? 'Una vez' : p.duracionTexto}</td>
                   <td className="num fw-semibold">{bs(p.precio)}</td>
                   <td>
                     <PuntoEstado activo={p.activo} />
@@ -440,6 +465,12 @@ function FormPlan({
   const [unidad, setUnidad] = useState<UnidadDuracion>(plan?.duracionUnidad ?? 'Meses')
   const [disciplinaId, setDisciplinaId] = useState(plan ? (plan.disciplinaId ?? '') : (disciplinaInicial ?? ''))
   const [horarios, setHorarios] = useState<HorarioEnEdicion[]>(() => (plan?.horarios ?? []).map(aEdicion))
+  const [foto, setFoto] = useState<string | null>(plan?.imagen ?? null)
+  const [esTaller, setEsTaller] = useState(plan?.esTaller ?? false)
+  const [fechaInicio, setFechaInicio] = useState(plan?.fechaInicio ?? '')
+  const [fechaFin, setFechaFin] = useState(plan?.fechaFin ?? '')
+  const [detalleHorario, setDetalleHorario] = useState(plan?.detalleHorario ?? '')
+  const [cupo, setCupo] = useState(plan?.cupo ? String(plan.cupo) : '')
   const [guardando, setGuardando] = useState(false)
   const disciplina = disciplinas.find((d) => d.id === disciplinaId)
 
@@ -457,16 +488,21 @@ function FormPlan({
       nombre: nombre.trim(),
       descripcion: limpio(descripcion),
       precio: numero(precio),
-      duracionCantidad: unidad === 'SinDuracion' ? 0 : Number(cantidad),
-      duracionUnidad: unidad,
+      duracionCantidad: unidad === 'SinDuracion' || esTaller ? 0 : Number(cantidad),
+      duracionUnidad: esTaller ? ('SinDuracion' as const) : unidad,
       disciplinaId: disciplinaId || null,
-      horarios: horarios.map((h) => ({ id: h.id, sesiones: clasesDe(h) })),
+      horarios: esTaller ? [] : horarios.map((h) => ({ id: h.id, sesiones: clasesDe(h) })),
+      esTaller,
+      fechaInicio: esTaller ? fechaInicio || null : null,
+      fechaFin: esTaller ? fechaFin || null : null,
+      detalleHorario: esTaller ? limpio(detalleHorario) : null,
+      cupo: esTaller && cupo.trim() ? Number(cupo) : null,
     }
     setGuardando(true)
     try {
-      if (plan) await api.actualizarPlan(plan.id, datos)
-      else await api.crearPlan(datos)
-      avisar('Plan guardado')
+      const guardado = plan ? await api.actualizarPlan(plan.id, datos) : await api.crearPlan(datos)
+      if (foto !== (plan?.imagen ?? null)) await api.imagenPlan(guardado.id, foto)
+      avisar(esTaller ? 'Taller guardado' : 'Plan guardado')
       onGuardado()
     } catch (err) {
       avisarError(err)
@@ -477,7 +513,7 @@ function FormPlan({
 
   return (
     <Modal
-      titulo={plan ? 'Editar plan' : 'Nuevo plan'}
+      titulo={plan ? (esTaller ? 'Editar taller' : 'Editar plan') : esTaller ? 'Nuevo taller' : 'Nuevo plan'}
       ancho="lg"
       onCerrar={onCerrar}
       pie={
@@ -503,6 +539,32 @@ function FormPlan({
         <Campo etiqueta="Precio (Bs) *" className="col-6 col-md-3">
           <input className="form-control" required inputMode="decimal" value={precio} onChange={(e) => setPrecio(e.target.value)} />
         </Campo>
+        <div className="col-12">
+          <div className="form-check form-switch">
+            <input className="form-check-input" type="checkbox" id="esTaller" checked={esTaller} onChange={(e) => setEsTaller(e.target.checked)} />
+            <label className="form-check-label" htmlFor="esTaller">
+              Es un taller o curso extra
+            </label>
+          </div>
+          <div className="form-text">Se paga una sola vez, tiene su propia fecha y puede tener cupo. No cambia la vigencia de la alumna.</div>
+        </div>
+        {esTaller && (
+          <>
+            <Campo etiqueta="Empieza *" className="col-6 col-md-3">
+              <input className="form-control" type="date" required value={fechaInicio} min={plan ? undefined : hoyIso()} onChange={(e) => setFechaInicio(e.target.value)} />
+            </Campo>
+            <Campo etiqueta="Termina" className="col-6 col-md-3">
+              <input className="form-control" type="date" value={fechaFin} min={fechaInicio || undefined} onChange={(e) => setFechaFin(e.target.value)} />
+            </Campo>
+            <Campo etiqueta="Día y hora" className="col-md-4">
+              <input className="form-control" value={detalleHorario} onChange={(e) => setDetalleHorario(e.target.value)} placeholder="Sábado 15:00 a 18:00" maxLength={100} />
+            </Campo>
+            <Campo etiqueta="Cupo" className="col-md-2">
+              <input className="form-control" type="number" min={1} max={1000} value={cupo} onChange={(e) => setCupo(e.target.value)} placeholder="Sin límite" />
+            </Campo>
+          </>
+        )}
+        {!esTaller && (
         <Campo etiqueta="Duración *" className="col-6 col-md-4">
           <div className="input-group">
             {unidad !== 'SinDuracion' && (
@@ -516,10 +578,15 @@ function FormPlan({
           </div>
           {unidad === 'SinDuracion' && <div className="form-text">Clase suelta o pase por día: se cobra pero no crea ni mueve la vigencia.</div>}
         </Campo>
+        )}
         <Campo etiqueta="Descripción" className="col-md-8">
           <input className="form-control" value={descripcion} onChange={(e) => setDescripcion(e.target.value)} placeholder="3 clases por semana" />
         </Campo>
+        <div className="col-12">
+          <CampoFoto foto={foto} onCambio={setFoto} nombre={nombre} />
+        </div>
 
+        {!esTaller && (
         <div className="col-12 mt-2">
           <div className="d-flex justify-content-between align-items-center mb-2 gap-2">
             <div>
@@ -589,6 +656,7 @@ function FormPlan({
             ))}
           </div>
         </div>
+        )}
       </form>
     </Modal>
   )
@@ -917,5 +985,310 @@ function Reponer({ producto, onCerrar, onListo }: { producto: Producto; onCerrar
         </div>
       </form>
     </Modal>
+  )
+}
+
+/* ------------------------------ foto (disciplinas y planes) ------------------------------ */
+function CampoFoto({ foto, onCambio, nombre }: { foto: string | null; onCambio: (f: string | null) => void; nombre: string }) {
+  async function elegir(archivo: File | undefined) {
+    if (!archivo) return
+    try {
+      onCambio(await prepararFoto(archivo, 480))
+    } catch (e) {
+      avisarError(e)
+    }
+  }
+  return (
+    <div className="d-flex align-items-center gap-3">
+      {foto ? (
+        <img src={foto} alt="" style={{ width: 72, height: 72, borderRadius: 12, objectFit: 'cover' }} />
+      ) : (
+        <span className="miniatura" style={{ width: 72, height: 72, borderRadius: 12, fontSize: '1.8rem' }}>
+          {(nombre || '?').slice(0, 1).toUpperCase()}
+        </span>
+      )}
+      <div>
+        <div className="d-flex gap-2 align-items-center">
+          <label className="btn btn-sm btn-outline-secondary mb-0">
+            {foto ? 'Cambiar foto' : 'Subir foto'}
+            <input type="file" accept="image/*" hidden onChange={(e) => void elegir(e.target.files?.[0])} />
+          </label>
+          {foto && (
+            <button type="button" className="btn btn-sm btn-link text-secondary p-0" onClick={() => onCambio(null)}>
+              Quitar
+            </button>
+          )}
+        </div>
+        <div className="form-text mt-1">Se muestra en la página que ve el público con el QR.</div>
+      </div>
+    </div>
+  )
+}
+
+/* ------------------------------ ofertas ------------------------------ */
+function textoOferta(o: Oferta) {
+  return o.tipo === 'Porcentaje' ? `${o.valor}% de descuento` : `${bs(o.valor)} de descuento`
+}
+
+function Ofertas() {
+  const editar = puede('catalogo.editar')
+  const [datos, recargar] = useDatos(() => Promise.all([api.ofertas(), api.planes()]))
+  const [editando, setEditando] = useState<Oferta | 'nueva' | null>(null)
+  const nombrePlan = new Map((datos?.[1] ?? []).map((p) => [p.id, p.nombre]))
+
+  async function alternar(o: Oferta) {
+    try {
+      await api.estadoOferta(o.id, !o.activa)
+      avisar(o.activa ? `${o.nombre} desactivada` : `${o.nombre} activada`)
+      void recargar()
+    } catch (e) {
+      avisarError(e)
+    }
+  }
+
+  async function eliminar(o: Oferta) {
+    const ok = await confirmar({ titulo: `¿Eliminar la oferta ${o.nombre}?`, mensaje: 'Los cobros ya hechos no cambian.', aceptar: 'Eliminar', peligro: true })
+    if (!ok) return
+    try {
+      await api.eliminarOferta(o.id)
+      avisar('Oferta eliminada')
+      void recargar()
+    } catch (e) {
+      avisarError(e)
+    }
+  }
+
+  return (
+    <section className="card">
+      <div className="p-3 border-bottom d-flex justify-content-between align-items-center gap-2 flex-wrap">
+        <span className="small text-secondary">
+          Se muestran en la página con el QR y, al cobrar, la caja propone el descuento cuando el cobro incluye alguno de sus planes.
+        </span>
+        {editar && (
+          <button className="btn btn-primary btn-sm" onClick={() => setEditando('nueva')}>
+            <Icono n="mas" t={16} /> Oferta
+          </button>
+        )}
+      </div>
+      {!datos ? (
+        <Cargando />
+      ) : datos[0].length === 0 ? (
+        <div className="p-3 small text-secondary">Todavía no hay ofertas.</div>
+      ) : (
+        <div className="table-responsive">
+          <table className="tabla-app">
+            <thead>
+              <tr>
+                <th>Oferta</th>
+                <th>Descuento</th>
+                <th>Planes</th>
+                <th>Fechas</th>
+                <th>Estado</th>
+                <th className="acciones">Acciones</th>
+              </tr>
+            </thead>
+            <tbody>
+              {datos[0].map((o) => (
+                <tr key={o.id} className={o.activa ? '' : 'anulado'}>
+                  <td>
+                    <div className="fw-semibold">{o.nombre}</div>
+                    {o.descripcion && <div className="small text-secondary">{o.descripcion}</div>}
+                  </td>
+                  <td className="text-nowrap">{textoOferta(o)}</td>
+                  <td className="small">{o.planIds.length === 0 ? 'Todos los planes' : o.planIds.map((i) => nombrePlan.get(i) ?? '—').join(', ')}</td>
+                  <td className="small text-nowrap">{o.desde || o.hasta ? `${o.desde ? fecha(o.desde) : 'siempre'} → ${o.hasta ? fecha(o.hasta) : 'sin fin'}` : 'Siempre'}</td>
+                  <td>
+                    {o.vigente ? <span className="badge text-bg-success">Vigente</span> : <span className="badge text-bg-secondary">{o.activa ? 'Fuera de fecha' : 'Desactivada'}</span>}
+                  </td>
+                  <td className="acciones">
+                    {editar && (
+                      <>
+                        <BotonIcono icono="editar" titulo="Editar" tono="aviso" onClick={() => setEditando(o)} />
+                        <BotonIcono icono="encender" titulo={o.activa ? 'Desactivar' : 'Activar'} tono={o.activa ? 'normal' : 'exito'} onClick={() => alternar(o)} />
+                        <BotonIcono icono="basura" titulo="Eliminar" tono="peligro" onClick={() => eliminar(o)} />
+                      </>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {editando && datos && (
+        <FormOferta
+          oferta={editando === 'nueva' ? undefined : editando}
+          planes={datos[1].filter((p) => p.activo)}
+          onCerrar={() => setEditando(null)}
+          onGuardado={() => {
+            setEditando(null)
+            void recargar()
+          }}
+        />
+      )}
+    </section>
+  )
+}
+
+function FormOferta({ oferta, planes, onCerrar, onGuardado }: { oferta?: Oferta; planes: Plan[]; onCerrar: () => void; onGuardado: () => void }) {
+  const [nombre, setNombre] = useState(oferta?.nombre ?? '')
+  const [descripcion, setDescripcion] = useState(oferta?.descripcion ?? '')
+  const [tipo, setTipo] = useState<'Porcentaje' | 'Monto'>(oferta?.tipo ?? 'Porcentaje')
+  const [valor, setValor] = useState(oferta ? String(oferta.valor) : '')
+  const [desde, setDesde] = useState(oferta?.desde ?? '')
+  const [hasta, setHasta] = useState(oferta?.hasta ?? '')
+  const [planIds, setPlanIds] = useState<string[]>(oferta?.planIds ?? [])
+  const [guardando, setGuardando] = useState(false)
+
+  async function guardar(e: FormEvent) {
+    e.preventDefault()
+    const datos = { nombre: nombre.trim(), descripcion: limpio(descripcion), tipo, valor: numero(valor), desde: desde || null, hasta: hasta || null, planIds }
+    setGuardando(true)
+    try {
+      if (oferta) await api.actualizarOferta(oferta.id, datos)
+      else await api.crearOferta(datos)
+      avisar('Oferta guardada')
+      onGuardado()
+    } catch (err) {
+      avisarError(err)
+    } finally {
+      setGuardando(false)
+    }
+  }
+
+  return (
+    <Modal
+      titulo={oferta ? 'Editar oferta' : 'Nueva oferta'}
+      ancho="md"
+      onCerrar={onCerrar}
+      pie={
+        <button form="form-oferta" className="btn btn-primary" disabled={guardando}>
+          {guardando ? 'Guardando…' : 'Guardar'}
+        </button>
+      }
+    >
+      <form id="form-oferta" onSubmit={guardar} className="row g-2">
+        <Campo etiqueta="Nombre *" className="col-12">
+          <input className="form-control" required autoFocus value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Black Week" />
+        </Campo>
+        <Campo etiqueta="Descripción" className="col-12">
+          <input className="form-control" value={descripcion} onChange={(e) => setDescripcion(e.target.value)} placeholder="20% si ya eres alumna" />
+        </Campo>
+        <Campo etiqueta="Descuento *" className="col-12 col-sm-6">
+          <div className="input-group">
+            <input className="form-control" required inputMode="decimal" value={valor} onChange={(e) => setValor(e.target.value)} />
+            <select className="form-select" style={{ maxWidth: 90 }} value={tipo} onChange={(e) => setTipo(e.target.value as 'Porcentaje' | 'Monto')}>
+              <option value="Porcentaje">%</option>
+              <option value="Monto">Bs</option>
+            </select>
+          </div>
+        </Campo>
+        <Campo etiqueta="Desde" className="col-6 col-sm-3">
+          <input className="form-control" type="date" value={desde} onChange={(e) => setDesde(e.target.value)} />
+        </Campo>
+        <Campo etiqueta="Hasta" className="col-6 col-sm-3">
+          <input className="form-control" type="date" value={hasta} min={desde || undefined} onChange={(e) => setHasta(e.target.value)} />
+        </Campo>
+        <div className="col-12">
+          <span className="form-label small fw-semibold d-block">Planes a los que aplica</span>
+          <div className="form-text mb-1">{planIds.length === 0 ? 'Ninguno marcado: aplica a todos los planes.' : `${planIds.length} marcados.`}</div>
+          <div className="border rounded p-2" style={{ maxHeight: 180, overflowY: 'auto' }}>
+            {planes.map((p) => (
+              <div className="form-check" key={p.id}>
+                <input
+                  className="form-check-input"
+                  type="checkbox"
+                  id={`of-${p.id}`}
+                  checked={planIds.includes(p.id)}
+                  onChange={(e) => setPlanIds((l) => (e.target.checked ? [...l, p.id] : l.filter((x) => x !== p.id)))}
+                />
+                <label className="form-check-label" htmlFor={`of-${p.id}`}>
+                  {p.nombre} <span className="text-secondary small">{bs(p.precio)}</span>
+                </label>
+              </div>
+            ))}
+          </div>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+/* ------------------------------ página pública y QR ------------------------------ */
+function PaginaQr() {
+  const sucursal = sucursalActiva()
+  const enlace = sucursal && sucursal !== 'todas' ? `${location.origin}${location.pathname}#/info/${sucursal}` : null
+  const [qr, setQr] = useState<string | null>(null)
+
+  useEffect(() => {
+    setQr(null)
+    if (!enlace) return
+    let vigente = true
+    void import('qrcode').then(({ default: QR }) =>
+      QR.toDataURL(enlace, { width: 640, margin: 2, errorCorrectionLevel: 'M' }).then((url) => vigente && setQr(url)),
+    )
+    return () => {
+      vigente = false
+    }
+  }, [enlace])
+
+  if (!enlace) return <div className="alert alert-info">Elige una sucursal (arriba a la derecha): cada sucursal tiene su propia página y su propio QR.</div>
+
+  async function copiar() {
+    try {
+      await navigator.clipboard.writeText(enlace!)
+      avisar('Enlace copiado')
+    } catch {
+      avisar('No se pudo copiar. Selecciona el enlace y cópialo a mano.', 'error')
+    }
+  }
+
+  function imprimir() {
+    if (!qr) return
+    const w = window.open('', '_blank', 'width=700,height=900')
+    if (!w) return avisar('El navegador bloqueó la ventana. Permite las ventanas emergentes.', 'error')
+    w.document.write(
+      '<!doctype html><title>QR</title><style>body{font-family:system-ui,sans-serif;text-align:center;margin:40px}' +
+        'img{width:420px;max-width:90%}h1{font-size:30px;margin:0 0 6px}p{font-size:18px;color:#444}</style>' +
+        '<h1>Escanea y mira nuestros planes</h1><p>Horarios, precios, talleres y ofertas</p><img src="' +
+        qr +
+        '" alt="QR"><script>onload=function(){print()}</' +
+        'script>',
+    )
+    w.document.close()
+  }
+
+  return (
+    <div className="row g-3">
+      <div className="col-lg-5">
+        <section className="card p-3 text-center">
+          {qr ? <img src={qr} alt="Código QR de la página" style={{ width: '100%', maxWidth: 320, margin: '0 auto' }} /> : <Cargando />}
+          <div className="small text-secondary mt-2 text-break">{enlace}</div>
+          <div className="d-flex gap-2 justify-content-center flex-wrap mt-3">
+            <button className="btn btn-primary btn-sm" onClick={copiar}>
+              Copiar enlace
+            </button>
+            <a className="btn btn-outline-secondary btn-sm" href={qr ?? '#'} download="qr-planes.png" aria-disabled={!qr}>
+              Descargar QR
+            </a>
+            <button className="btn btn-outline-secondary btn-sm" onClick={imprimir} disabled={!qr}>
+              Imprimir cartel
+            </button>
+            <a className="btn btn-outline-secondary btn-sm" href={enlace} target="_blank" rel="noreferrer">
+              Abrir
+            </a>
+          </div>
+          <p className="form-text mt-3 mb-0">
+            La página muestra, de esta sucursal: disciplinas con foto, planes, horarios y precios, talleres con fecha y cupo, y las ofertas vigentes. Se actualiza sola cuando cambias el catálogo.
+          </p>
+        </section>
+      </div>
+      <div className="col-lg-7">
+        <section className="card p-2">
+          <div className="small text-secondary px-2 pb-2">Así la ve el público:</div>
+          <iframe title="Vista previa" src={enlace} style={{ width: '100%', height: 560, border: 0, borderRadius: 8 }} />
+        </section>
+      </div>
+    </div>
   )
 }

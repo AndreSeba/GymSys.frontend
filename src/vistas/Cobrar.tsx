@@ -4,7 +4,7 @@ import { ir } from '../App'
 import { bs, fecha, hoyIso, limpio, numero, r2, sumarDias, sumarMeses, textoVencimiento } from '../formato'
 import { Icono } from '../Icono'
 import { BotonWhatsAppTicket, imprimir, TicketCobro } from '../impresion'
-import type { Alumno, EstadoMembresia, Horario, MedioDePago, NuevoCobro, Plan, Producto, Ticket, TipoDescuento, TurnoCaja } from '../tipos'
+import type { Alumno, EstadoMembresia, Horario, MedioDePago, NuevoCobro, Oferta, Plan, Producto, Ticket, TipoDescuento, TurnoCaja } from '../tipos'
 import { Avatar, avisar, avisarError, Buscador, Cargando, EstadoBadge, Modal, useDatos } from '../ui'
 import { AlertaCajaCerrada } from './Caja'
 import { FormAlumno } from './FormAlumno'
@@ -49,6 +49,7 @@ function vigencias(alumno: Alumno | null, planes: Plan[]) {
 export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) {
   const [catalogo, recargarCatalogo] = useDatos(() => Promise.all([api.planes(), api.productos()]))
   const [caja, recargarCaja, cargandoCaja] = useDatos<TurnoCaja | undefined>(() => api.cajaActual())
+  const [ofertas] = useDatos<Oferta[]>(() => api.ofertas(true).catch(() => []))
 
   const [alumno, setAlumno] = useState<Alumno | null>(null)
   const [editandoAlumno, setEditandoAlumno] = useState(false)
@@ -56,6 +57,9 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
   const [descTipo, setDescTipo] = useState<TipoDescuento | null>(null)
   const [descValor, setDescValor] = useState('')
   const [descMotivo, setDescMotivo] = useState('')
+  // Oferta elegida (se propone sola la que más descuenta) y si la cajera la quitó a propósito.
+  const [ofertaId, setOfertaId] = useState<string | null>(null)
+  const [ofertaQuitada, setOfertaQuitada] = useState(false)
   const [medio, setMedio] = useState<Medio>('Efectivo')
   const [recibido, setRecibido] = useState('')
   const [mixtoQr, setMixtoQr] = useState('')
@@ -86,7 +90,19 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
   const cantidadItems = items.reduce((s, i) => s + i.cantidad, 0)
   const subtotal = r2(items.reduce((s, i) => s + i.precio * i.cantidad, 0))
   const valorDesc = numero(descValor)
-  const descuento = !descTipo || !(valorDesc > 0) ? 0 : descTipo === 'Porcentaje' ? r2((subtotal * Math.min(valorDesc, 100)) / 100) : Math.min(r2(valorDesc), subtotal)
+  // Ofertas que aplican a este carrito: el descuento va solo sobre las líneas de plan incluidas (igual que en el servidor).
+  const ofertasAplicables = (ofertas ?? [])
+    .map((o) => {
+      const base = items.reduce((s, i) => (i.tipo === 'plan' && (o.planIds.length === 0 || o.planIds.includes(i.id)) ? s + i.precio * i.cantidad : s), 0)
+      const monto = base <= 0 ? 0 : o.tipo === 'Porcentaje' ? r2((base * o.valor) / 100) : Math.min(o.valor, base)
+      return { oferta: o, monto }
+    })
+    .filter((x) => x.monto > 0)
+    .sort((a, b) => b.monto - a.monto)
+  const mejorOfertaId = ofertasAplicables[0]?.oferta.id ?? null
+  const ofertaActiva = ofertasAplicables.find((x) => x.oferta.id === ofertaId) ?? null
+  const descuentoManual = !descTipo || !(valorDesc > 0) ? 0 : descTipo === 'Porcentaje' ? r2((subtotal * Math.min(valorDesc, 100)) / 100) : Math.min(r2(valorDesc), subtotal)
+  const descuento = ofertaActiva ? ofertaActiva.monto : descuentoManual
   const total = r2(subtotal - descuento)
   const montoRecibido = numero(recibido)
   const vuelto = medio === 'Efectivo' && montoRecibido > 0 ? r2(montoRecibido - total) : null
@@ -94,6 +110,16 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
 
   const planesEnCarrito = items.filter((i) => i.tipo === 'plan').map((i) => i.plan!)
   const vistaVigencias = useMemo(() => vigencias(alumno, planesEnCarrito), [alumno, planesEnCarrito.map((p) => p.id).join()])
+
+  // Propone sola la mejor oferta mientras la cajera no haya puesto un descuento a mano ni quitado la oferta.
+  useEffect(() => {
+    if (!mejorOfertaId) {
+      setOfertaId(null)
+      setOfertaQuitada(false)
+    } else if (!ofertaQuitada && !descTipo) setOfertaId(mejorOfertaId)
+    else if (ofertaId && !ofertasAplicables.some((x) => x.oferta.id === ofertaId)) setOfertaId(null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mejorOfertaId, ofertaQuitada, descTipo])
 
   const ordenPlanes = items.filter((i) => i.tipo === 'plan').map((i) => i.clave)
 
@@ -171,7 +197,8 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
     const cobro: NuevoCobro = {
       alumnoId: alumno?.id ?? null,
       lineas: items.map((i) => (i.tipo === 'plan' ? { planId: i.id, horarioId: i.horario?.id ?? null, cantidad: 1 } : { productoId: i.id, cantidad: i.cantidad })),
-      descuento: descuento > 0 && descTipo ? { tipo: descTipo, valor: valorDesc, motivo: limpio(descMotivo) } : null,
+      descuento: !ofertaActiva && descuento > 0 && descTipo ? { tipo: descTipo, valor: valorDesc, motivo: limpio(descMotivo) } : null,
+      ofertaId: ofertaActiva ? ofertaActiva.oferta.id : null,
       pagos,
       factura: conFactura ? { razonSocial: razon.trim(), nit: nit.trim() } : null,
     }
@@ -323,8 +350,35 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
 
             {items.length > 0 && (
               <div className="p-3 border-top d-flex flex-column gap-3">
+                {ofertasAplicables.length > 0 && (
+                  <div>
+                    <div className="small fw-semibold mb-2">Ofertas</div>
+                    <div className="chips">
+                      {ofertasAplicables.map(({ oferta, monto }) => (
+                        <button
+                          key={oferta.id}
+                          className={`chip ${ofertaId === oferta.id ? 'activo' : ''}`}
+                          onClick={() => {
+                            if (ofertaId === oferta.id) {
+                              setOfertaId(null)
+                              setOfertaQuitada(true)
+                            } else {
+                              setOfertaId(oferta.id)
+                              setOfertaQuitada(false)
+                              setDescTipo(null)
+                              setDescValor('')
+                            }
+                          }}
+                        >
+                          {oferta.nombre} · -{bs(monto)}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 {/* descuento (solo si el rol lo permite) */}
-                {puedeDescontar && (
+                {puedeDescontar && !ofertaActiva && (
                   <div>
                     <div className="small fw-semibold mb-2">Descuento</div>
                     <div className="chips mb-2">
@@ -383,7 +437,7 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
                         <span className="tabular">{bs(subtotal)}</span>
                       </div>
                       <div className="d-flex justify-content-between small text-success">
-                        <span>Descuento</span>
+                        <span>{ofertaActiva ? `Oferta ${ofertaActiva.oferta.nombre}` : 'Descuento'}</span>
                         <span className="tabular">-{bs(descuento)}</span>
                       </div>
                     </>

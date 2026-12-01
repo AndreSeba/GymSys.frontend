@@ -371,6 +371,22 @@ export function App() {
                     <Icono n="capas" t={18} />
                     <span className="ocultar-colapsado flex-grow-1 text-truncate">Disciplinas</span>
                   </a>
+                  <a
+                    href="#/catalogo/ofertas"
+                    className={`item-nav-gk ${actual.ruta === 'catalogo' && hash.param === 'ofertas' ? 'activo' : ''}`}
+                    title="Ofertas y descuentos"
+                  >
+                    <Icono n="etiqueta" t={18} />
+                    <span className="ocultar-colapsado flex-grow-1 text-truncate">Ofertas</span>
+                  </a>
+                  <a
+                    href="#/catalogo/qr"
+                    className={`item-nav-gk ${actual.ruta === 'catalogo' && hash.param === 'qr' ? 'activo' : ''}`}
+                    title="Página pública y código QR"
+                  >
+                    <Icono n="qr" t={18} />
+                    <span className="ocultar-colapsado flex-grow-1 text-truncate">Página y QR</span>
+                  </a>
                   <div className="separador-gk" />
                 </>
               )}

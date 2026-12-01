@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import 'bootstrap/dist/css/bootstrap.min.css'
 import './styles.css'
 import { App } from './App'
+import { Publica } from './vistas/Publica'
 import { NOMBRE_SISTEMA } from './marca'
 
 document.title = NOMBRE_SISTEMA
@@ -25,8 +26,7 @@ function etiquetarTablas() {
 new MutationObserver(etiquetarTablas).observe(document.getElementById('root')!, { childList: true, subtree: true })
 new MutationObserver(etiquetarTablas).observe(document.body, { childList: true })
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-)
+// #/info/{sucursal}: la página pública a la que lleva el QR (sin iniciar sesión).
+const publica = /^#\/info\/([0-9a-f-]{36})/i.exec(location.hash)
+
+createRoot(document.getElementById('root')!).render(<StrictMode>{publica ? <Publica sucursalId={publica[1]!} /> : <App />}</StrictMode>)

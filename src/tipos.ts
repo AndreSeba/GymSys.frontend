@@ -114,9 +114,58 @@ export type Plan = {
   disciplinaId: string | null
   disciplinaNombre: string | null
   horarios: Horario[]
+  imagen: string | null
+  /** Taller o curso extra: se cobra una vez, con fecha propia y cupo opcional. */
+  esTaller: boolean
+  fechaInicio: string | null
+  fechaFin: string | null
+  detalleHorario: string | null
+  cupo: number | null
+  inscritos: number
 }
 export type GuardarPlan = Pick<Plan, 'nombre' | 'descripcion' | 'precio' | 'duracionCantidad' | 'duracionUnidad' | 'disciplinaId'> & {
   horarios: { id: string | null; sesiones: Clase[] }[]
+  esTaller: boolean
+  fechaInicio: string | null
+  fechaFin: string | null
+  detalleHorario: string | null
+  cupo: number | null
+}
+export type Oferta = {
+  id: string
+  nombre: string
+  descripcion: string | null
+  tipo: 'Porcentaje' | 'Monto'
+  valor: number
+  desde: string | null
+  hasta: string | null
+  activa: boolean
+  vigente: boolean
+  planIds: string[]
+}
+export type GuardarOferta = Pick<Oferta, 'nombre' | 'descripcion' | 'tipo' | 'valor' | 'desde' | 'hasta' | 'planIds'>
+
+export type PlanPublico = { nombre: string; descripcion: string | null; precio: number; duracionTexto: string; imagen: string | null; horarios: string[] }
+export type PaginaPublica = {
+  gimnasio: string
+  logo: string | null
+  colorMarca: string
+  sucursal: string
+  direccion: string | null
+  telefono: string | null
+  ofertas: { nombre: string; descripcion: string | null; descuento: string; hasta: string | null; planes: string[] }[]
+  disciplinas: { nombre: string; descripcion: string | null; imagen: string | null; duracionClaseMinutos: number; planes: PlanPublico[] }[]
+  otrosPlanes: PlanPublico[]
+  talleres: {
+    nombre: string
+    descripcion: string | null
+    precio: number
+    imagen: string | null
+    fechaInicio: string
+    fechaFin: string | null
+    detalleHorario: string | null
+    cuposLibres: number | null
+  }[]
 }
 export type Disciplina = {
   id: string
@@ -127,6 +176,7 @@ export type Disciplina = {
   activa: boolean
   planes: number
   alumnosVigentes: number
+  imagen: string | null
 }
 export type GuardarDisciplina = Pick<Disciplina, 'nombre' | 'descripcion' | 'duracionClaseMinutos' | 'evitarChoques'>
 export type Producto = {
@@ -184,6 +234,8 @@ export type NuevoCobro = {
   alumnoId: string | null
   lineas: { planId?: string; horarioId?: string | null; productoId?: string; cantidad: number }[]
   descuento: { tipo: TipoDescuento; valor: number; motivo: string | null } | null
+  /** Oferta vigente: el servidor calcula el descuento (solo sobre los planes a los que aplica). */
+  ofertaId?: string | null
   pagos: Pago[]
   factura: { razonSocial: string | null; nit: string | null } | null
 }

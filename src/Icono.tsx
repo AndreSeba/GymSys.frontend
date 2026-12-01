@@ -199,6 +199,12 @@ const TRAZOS: Record<string, ReactNode> = {
       <path d="M14 14h3v3h-3zM18 18h3v3h-3zM14 19h2M19 14v2" />
     </>
   ),
+  etiqueta: (
+    <>
+      <path d="M3 12.5V4h8.5L21 13.5 13.5 21 3 12.5Z" />
+      <circle cx="7.5" cy="8.5" r="1.3" />
+    </>
+  ),
   tarjeta: (
     <>
       <rect x="2" y="5" width="20" height="14" rx="2" />

@@ -1,6 +1,6 @@
 import type {
   AjustesNegocio, Alumno, AlumnoFicha, Apariencia, Egreso, FilaImportar, Planilla, ResultadoImportacion, TipoEgreso, CobroResumen, Comprobante, DatosNegocio, Disciplina, EstadoMembresia, GuardarDisciplina, GimnasioResumen, GuardarAlumno, GuardarPlan,
-  GuardarProducto, HistorialVentas, Inicio, MedioDePago, NuevoCobro, PendienteFactura, PermisoInfo, Plan, Producto, ReporteTurno, RolGimnasio, Sesion, Ticket,
+  GuardarOferta, GuardarProducto, HistorialVentas, Oferta, PaginaPublica, Inicio, MedioDePago, NuevoCobro, PendienteFactura, PermisoInfo, Plan, Producto, ReporteTurno, RolGimnasio, Sesion, Ticket,
   Sucursal, TurnoCaja, Usuario, UsuarioSesion,
 } from './tipos'
 
@@ -172,6 +172,16 @@ export const api = {
   actualizarPlan: (id: string, p: GuardarPlan) => pedir<Plan>('PUT', `/planes/${id}`, p),
   estadoPlan: (id: string, activo: boolean) => pedir<Plan>('PUT', `/planes/${id}/estado`, { activo }),
   eliminarPlan: (id: string) => pedir<void>('DELETE', `/planes/${id}`),
+  imagenPlan: (id: string, dataUrl: string | null) => pedir<Plan>('PUT', `/planes/${id}/imagen`, { dataUrl }),
+  imagenDisciplina: (id: string, dataUrl: string | null) => pedir<Disciplina>('PUT', `/disciplinas/${id}/imagen`, { dataUrl }),
+
+  ofertas: (soloVigentes = false) => pedir<Oferta[]>('GET', '/ofertas' + qs({ soloVigentes })),
+  crearOferta: (o: GuardarOferta) => pedir<Oferta>('POST', '/ofertas', o),
+  actualizarOferta: (id: string, o: GuardarOferta) => pedir<Oferta>('PUT', `/ofertas/${id}`, o),
+  estadoOferta: (id: string, activo: boolean) => pedir<Oferta>('PUT', `/ofertas/${id}/estado`, { activo }),
+  eliminarOferta: (id: string) => pedir<void>('DELETE', `/ofertas/${id}`),
+  /** La página que ve el público al escanear el QR: no necesita sesión. */
+  paginaPublica: (sucursalId: string) => pedir<PaginaPublica>('GET', `/publico/${sucursalId}`),
 
   disciplinas: (inactivas = false) => pedir<Disciplina[]>('GET', '/disciplinas' + qs({ inactivas })),
   crearDisciplina: (d: GuardarDisciplina) => pedir<Disciplina>('POST', '/disciplinas', d),
