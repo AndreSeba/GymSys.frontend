@@ -111,6 +111,9 @@ button.fila-lista:hover { background: var(--bs-tertiary-bg); }
 .chip { border: 1px solid var(--bs-border-color); background: var(--bs-body-bg); color: var(--bs-body-color); border-radius: 999px; padding: 0.3rem 0.8rem; font-size: 0.85rem; font-weight: 500; }
 .chip.activo { background: var(--barra); color: #fff; border-color: var(--barra); }
 [data-bs-theme='dark'] .chip.activo { background: var(--bs-primary); color: var(--on-primary); }
+.chips-sm { gap: 0.3rem; }
+.chips-sm .chip { padding: 0.15rem 0.6rem; font-size: 0.8rem; }
+.aviso-inicio { background: var(--bs-warning-bg-subtle); border: 1px solid var(--bs-warning-border-subtle); }
 
 /* ------------------------------ cobrar ------------------------------ */
 .rejilla-botones { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.6rem; }

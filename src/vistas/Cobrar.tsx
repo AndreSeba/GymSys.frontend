@@ -22,7 +22,11 @@ type Item = {
   /** Cobro por clases sueltas (monto libre): para quien paga por clase o no completa el plan. */
   porClases?: { clases: string; monto: string }
   /** Lo que realmente pagó y hasta cuándo queda vigente (3 meses por 1100, 2 semanas, etc.). Solo con permiso de descuento. */
-  libre?: { monto: string; hasta: string }
+  libre?: { monto: string; hasta: string; dias?: number }
+  /** Detalle corto que va al ticket ("pagó medio mes"). */
+  nota?: string
+  /** Inicio del periodo elegido a mano. Al renovar tarde: 'sigue' = siguió viniendo (mantiene el ciclo), 'hoy' = empieza hoy. */
+  inicio?: { modo: 'sigue' | 'hoy' | 'fecha'; fecha?: string }
 }
 type Medio = MedioDePago | 'Mixto'
 
@@ -32,6 +36,16 @@ const nuevaClave = () => String(++ultimaClave)
 
 const DESCUENTOS_RAPIDOS = [10, 20, 50]
 
+// Opciones rápidas del cobro de un plan: el monto se puede cambiar y el detalle queda en el ticket.
+const PERIODOS_RAPIDOS: { texto: string; dias: number | null; factor: number }[] = [
+  { texto: 'Completo', dias: null, factor: 1 },
+  { texto: 'Medio mes', dias: 15, factor: 0.5 },
+  { texto: '2 semanas', dias: 14, factor: 0.5 },
+]
+// Como en el servidor (Alumno.MaximoDiasInicioAtras): más atrás no se ofrece mantener el ciclo.
+const MAX_DIAS_INICIO_ATRAS = 92
+const esFecha = (t?: string) => !!t && /^\d{4}-\d{2}-\d{2}$/.test(t)
+
 // Un plan cobrado "por clases" usa lo que escribió la cajera (N clases × monto); el resto, el precio del catálogo.
 const clasesDe = (i: Item) => (i.porClases ? Math.max(Math.floor(numero(i.porClases.clases)) || 0, 0) : i.cantidad)
 const precioDe = (i: Item) => (i.porClases ? r2(Math.max(numero(i.porClases.monto) || 0, 0)) : i.libre ? r2(Math.max(numero(i.libre.monto) || 0, 0)) : i.precio)
@@ -40,18 +54,28 @@ const totalDe = (i: Item) => r2(precioDe(i) * clasesDe(i))
 /* Vista previa de la vigencia, con la misma regla que el servidor (Alumno.InicioDeNuevaMembresia y Plan.CalcularFin).
    Cada disciplina tiene su propia vigencia: Hipopresivos no se corre por lo que vence Embarazo.
    El valor que vale es el que devuelve el servidor en el ticket. */
-function vigencias(alumno: Alumno | null, planes: { plan: Plan; porClases: boolean; hastaLibre?: string }[]) {
+const finDelPlan = (p: Plan, desde: string) => (p.duracionUnidad === 'Meses' ? sumarDias(sumarMeses(desde, p.duracionCantidad), -1) : sumarDias(desde, p.duracionCantidad - 1))
+
+type EntradaVigencia = { plan: Plan; porClases: boolean; hastaLibre?: string; diasLibre?: number; inicio?: Item['inicio'] }
+/** Vencido: la vigencia anterior de esa disciplina ya terminó; se pregunta si siguió viniendo (solo si así el periodo nuevo sigue vigente hoy). */
+type Vigencia = { desde: string; hasta: string; auto: string; vencio: string | null; puedeSeguir: boolean }
+
+function vigencias(alumno: Alumno | null, planes: EntradaVigencia[]): (Vigencia | null)[] {
   const hoy = hoyIso()
   const hastaPorDisciplina = new Map<string, string>()
   for (const m of alumno?.membresias ?? []) hastaPorDisciplina.set(m.disciplinaId ?? '', m.vigenteHasta)
-  return planes.map(({ plan: p, porClases, hastaLibre }) => {
+  return planes.map(({ plan: p, porClases, hastaLibre, diasLibre, inicio }) => {
     if (porClases || p.duracionUnidad === 'SinDuracion') return null // clase suelta / pase / por clases: no crea vigencia
     const clave = p.disciplinaId ?? ''
     const anterior = hastaPorDisciplina.get(clave)
-    const desde = anterior && anterior >= hoy ? sumarDias(anterior, 1) : hoy
-    const hasta = hastaLibre && /^\d{4}-\d{2}-\d{2}$/.test(hastaLibre) ? hastaLibre : p.duracionUnidad === 'Meses' ? sumarDias(sumarMeses(desde, p.duracionCantidad), -1) : sumarDias(desde, p.duracionCantidad - 1)
+    const auto = anterior && anterior >= hoy ? sumarDias(anterior, 1) : hoy
+    const vencio = anterior && anterior < hoy ? anterior : null
+    const seguiria = vencio ? sumarDias(vencio, 1) : null
+    const puedeSeguir = !!seguiria && seguiria >= sumarDias(hoy, -MAX_DIAS_INICIO_ATRAS) && (diasLibre ? sumarDias(seguiria, diasLibre - 1) : finDelPlan(p, seguiria)) >= hoy
+    const desde = inicio?.modo === 'sigue' && seguiria ? seguiria : inicio?.modo === 'fecha' && esFecha(inicio.fecha) ? inicio.fecha! : auto
+    const hasta = diasLibre ? sumarDias(desde, diasLibre - 1) : esFecha(hastaLibre) ? hastaLibre! : finDelPlan(p, desde)
     hastaPorDisciplina.set(clave, hasta)
-    return { desde, hasta }
+    return { desde, hasta, auto, vencio, puedeSeguir }
   })
 }
 
@@ -118,9 +142,13 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
   const qrMixto = Math.min(Math.max(numero(mixtoQr) || 0, 0), total)
 
   const vistaVigencias = useMemo(
-    () => vigencias(alumno, items.filter((i) => i.tipo === 'plan').map((i) => ({ plan: i.plan!, porClases: !!i.porClases, hastaLibre: i.libre?.hasta }))),
+    () =>
+      vigencias(
+        alumno,
+        items.filter((i) => i.tipo === 'plan').map((i) => ({ plan: i.plan!, porClases: !!i.porClases, hastaLibre: i.libre?.hasta, diasLibre: i.libre?.dias, inicio: i.inicio })),
+      ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [alumno, items.map((i) => i.id + (i.porClases ? '*' : '') + (i.libre?.hasta ?? '')).join()],
+    [alumno, items.map((i) => [i.id, i.porClases ? '*' : '', i.libre?.hasta, i.libre?.dias, i.inicio?.modo, i.inicio?.fecha].join('|')).join()],
   )
 
   // Propone sola la mejor oferta mientras la cajera no haya puesto un descuento a mano ni quitado la oferta.
@@ -158,8 +186,22 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
   function alternarLibre(clave: string, propuesta: string) {
     setItems((l) => l.map((i) => (i.clave !== clave ? i : i.libre ? { ...i, libre: undefined } : { ...i, porClases: undefined, libre: { monto: String(i.precio), hasta: propuesta } })))
   }
-  function editarLibre(clave: string, cambio: Partial<{ monto: string; hasta: string }>) {
+  function editarLibre(clave: string, cambio: Partial<{ monto: string; hasta: string; dias: number | undefined }>) {
     setItems((l) => l.map((i) => (i.clave === clave && i.libre ? { ...i, libre: { ...i.libre, ...cambio } } : i)))
+  }
+  // "Completo" vuelve al precio del plan; "Medio mes" / "2 semanas" ponen la mitad (editable) y el detalle en el ticket.
+  function elegirPeriodo(clave: string, op: (typeof PERIODOS_RAPIDOS)[number]) {
+    setItems((l) =>
+      l.map((i) => {
+        if (i.clave !== clave) return i
+        const notaAnterior = PERIODOS_RAPIDOS.some((x) => x.texto === i.nota)
+        if (op.dias === null) return { ...i, libre: undefined, nota: notaAnterior ? undefined : i.nota }
+        return { ...i, porClases: undefined, libre: { monto: String(r2(i.precio * op.factor)), hasta: '', dias: op.dias }, nota: !i.nota || notaAnterior ? op.texto : i.nota }
+      }),
+    )
+  }
+  function editarItem(clave: string, cambio: Partial<Pick<Item, 'nota' | 'inicio'>>) {
+    setItems((l) => l.map((i) => (i.clave === clave ? { ...i, ...cambio } : i)))
   }
   function editarPorClases(clave: string, cambio: Partial<{ clases: string; monto: string }>) {
     setItems((l) => l.map((i) => (i.clave === clave && i.porClases ? { ...i, porClases: { ...i.porClases, ...cambio } } : i)))
@@ -203,9 +245,17 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
     const malLibre = items.find((i) => {
       if (!i.libre) return false
       const v = vistaVigencias[ordenPlanes.indexOf(i.clave)]
-      return !(precioDe(i) > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(i.libre.hasta) || (v != null && i.libre.hasta < v.desde)
+      if (i.libre.dias) return !(precioDe(i) > 0)
+      return !(precioDe(i) > 0) || !esFecha(i.libre.hasta) || (v != null && i.libre.hasta < v.desde)
     })
     if (malLibre) return `Indica el monto y una fecha de vigencia válida para ${malLibre.nombre}`
+    const sinRespuesta = items.find((i) => {
+      const v = i.tipo === 'plan' ? vistaVigencias[ordenPlanes.indexOf(i.clave)] : null
+      return v?.puedeSeguir && !i.inicio
+    })
+    if (sinRespuesta) return `Indica si ${alumno?.nombre ?? 'la alumna'} siguió viniendo después de que venció ${sinRespuesta.nombre}`
+    const malInicio = items.find((i) => i.inicio?.modo === 'fecha' && !esFecha(i.inicio.fecha))
+    if (malInicio) return `Indica la fecha de inicio de ${malInicio.nombre}`
     const malPorClases = items.find((i) => i.porClases && (clasesDe(i) < 1 || clasesDe(i) > 99 || !(precioDe(i) > 0)))
     if (malPorClases) return `Indica las clases y el monto por clase de ${malPorClases.nombre}`
     if (items.some((i) => i.tipo === 'plan' && !i.porClases && i.plan!.duracionUnidad !== 'SinDuracion') && !alumno) return 'Elige al alumno para cobrar el plan'
@@ -230,7 +280,19 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
       alumnoId: alumno?.id ?? null,
       lineas: items.map((i) =>
         i.tipo === 'plan'
-          ? { planId: i.id, horarioId: i.horario?.id ?? null, cantidad: 1, ...(i.porClases ? { clases: clasesDe(i), precioPorClase: precioDe(i) } : {}), ...(i.libre ? { montoLibre: precioDe(i), vigenteHasta: i.libre.hasta } : {}) }
+          ? (() => {
+              const v = vistaVigencias[ordenPlanes.indexOf(i.clave)]
+              const manual = v && i.inicio && i.inicio.modo !== 'hoy' && v.desde !== v.auto
+              return {
+                planId: i.id,
+                horarioId: i.horario?.id ?? null,
+                cantidad: 1,
+                ...(i.porClases ? { clases: clasesDe(i), precioPorClase: precioDe(i) } : {}),
+                ...(i.libre && v ? { montoLibre: precioDe(i), vigenteHasta: i.libre.dias ? v.hasta : i.libre.hasta } : {}),
+                ...(manual ? { vigenteDesde: v.desde } : {}),
+                ...(!i.porClases && limpio(i.nota ?? '') ? { nota: limpio(i.nota ?? '')! } : {}),
+              }
+            })()
           : { productoId: i.id, cantidad: i.cantidad },
       ),
       descuento: !ofertaActiva && descuento > 0 && descTipo ? { tipo: descTipo, valor: valorDesc, motivo: limpio(descMotivo) } : null,
@@ -354,20 +416,24 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
                               <Icono n="reloj" t={13} /> {i.horario.texto}
                             </div>
                           ))}
-                        {i.tipo === 'plan' && !i.plan?.esTaller && !sinDuracion && (
-                          <div className="form-check form-switch mt-1">
-                            <input className="form-check-input" type="checkbox" id={`pc-${i.clave}`} checked={!!i.porClases} onChange={() => alternarPorClases(i.clave)} />
-                            <label className="form-check-label small" htmlFor={`pc-${i.clave}`}>
-                              Cobrar por clases
-                            </label>
-                          </div>
-                        )}
                         {i.tipo === 'plan' && !i.plan?.esTaller && !sinDuracion && !i.porClases && puedeDescontar && (
-                          <div className="form-check form-switch mt-1">
-                            <input className="form-check-input" type="checkbox" id={`lb-${i.clave}`} checked={!!i.libre} onChange={() => alternarLibre(i.clave, v?.hasta ?? '')} />
-                            <label className="form-check-label small" htmlFor={`lb-${i.clave}`}>
-                              Monto y vigencia libres
-                            </label>
+                          <div className="chips chips-sm mt-1" role="group" aria-label="Qué paga">
+                            {PERIODOS_RAPIDOS.map((op) => {
+                              const activo = op.dias === null ? !i.libre : i.libre?.dias === op.dias
+                              return (
+                                <button key={op.texto} type="button" className={`chip ${activo ? 'activo' : ''}`} onClick={() => elegirPeriodo(i.clave, op)}>
+                                  {op.texto}
+                                </button>
+                              )
+                            })}
+                            <button
+                              type="button"
+                              className={`chip ${i.libre && !i.libre.dias ? 'activo' : ''}`}
+                              title="Otro monto y hasta cuándo queda vigente"
+                              onClick={() => (i.libre && !i.libre.dias ? elegirPeriodo(i.clave, PERIODOS_RAPIDOS[0]) : i.libre ? editarLibre(i.clave, { dias: undefined, hasta: v?.hasta ?? '' }) : alternarLibre(i.clave, v?.hasta ?? ''))}
+                            >
+                              Otro
+                            </button>
                           </div>
                         )}
                         {i.libre && (
@@ -376,8 +442,61 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
                               <span className="input-group-text">Bs</span>
                               <input className="form-control" inputMode="decimal" aria-label="Monto cobrado" placeholder="0" value={i.libre.monto} onChange={(e) => editarLibre(i.clave, { monto: e.target.value })} />
                             </div>
-                            <span className="small">hasta</span>
-                            <input className="form-control form-control-sm" style={{ width: 142 }} type="date" aria-label="Vigente hasta" value={i.libre.hasta} onChange={(e) => editarLibre(i.clave, { hasta: e.target.value })} />
+                            {!i.libre.dias && (
+                              <>
+                                <span className="small">hasta</span>
+                                <input className="form-control form-control-sm" style={{ width: 142 }} type="date" aria-label="Vigente hasta" value={i.libre.hasta} onChange={(e) => editarLibre(i.clave, { hasta: e.target.value })} />
+                              </>
+                            )}
+                          </div>
+                        )}
+                        {i.tipo === 'plan' && !i.plan?.esTaller && !sinDuracion && (
+                          <div className="form-check form-switch mt-1">
+                            <input className="form-check-input" type="checkbox" id={`pc-${i.clave}`} checked={!!i.porClases} onChange={() => alternarPorClases(i.clave)} />
+                            <label className="form-check-label small" htmlFor={`pc-${i.clave}`}>
+                              Cobrar por clases
+                            </label>
+                          </div>
+                        )}
+                        {i.tipo === 'plan' && !sinDuracion && !i.porClases && (
+                          <input
+                            className="form-control form-control-sm mt-1"
+                            maxLength={60}
+                            aria-label="Detalle"
+                            placeholder="Detalle (opcional): pagó medio mes…"
+                            value={i.nota ?? ''}
+                            onChange={(e) => editarItem(i.clave, { nota: e.target.value })}
+                          />
+                        )}
+                        {v?.vencio && (v.puedeSeguir || i.inicio) && (
+                          <div className="aviso-inicio mt-2 p-2 rounded small">
+                            <div className="fw-medium mb-1">
+                              Venció el {fecha(v.vencio)}. ¿Siguió viniendo?
+                            </div>
+                            <div className="chips chips-sm" role="group" aria-label="Desde cuándo corre">
+                              {v.puedeSeguir && (
+                                <button type="button" className={`chip ${i.inicio?.modo === 'sigue' ? 'activo' : ''}`} onClick={() => editarItem(i.clave, { inicio: { modo: 'sigue' } })}>
+                                  Sí, desde el {fecha(sumarDias(v.vencio!, 1))}
+                                </button>
+                              )}
+                              <button type="button" className={`chip ${i.inicio?.modo === 'hoy' ? 'activo' : ''}`} onClick={() => editarItem(i.clave, { inicio: { modo: 'hoy' } })}>
+                                No, desde hoy
+                              </button>
+                              <button type="button" className={`chip ${i.inicio?.modo === 'fecha' ? 'activo' : ''}`} onClick={() => editarItem(i.clave, { inicio: { modo: 'fecha', fecha: i.inicio?.fecha ?? sumarDias(v.vencio!, 1) } })}>
+                                Otra fecha
+                              </button>
+                            </div>
+                            {i.inicio?.modo === 'fecha' && (
+                              <input
+                                className="form-control form-control-sm mt-1"
+                                style={{ width: 150 }}
+                                type="date"
+                                aria-label="Empieza el"
+                                min={sumarDias(v.vencio!, 1)}
+                                value={i.inicio.fecha ?? ''}
+                                onChange={(e) => editarItem(i.clave, { inicio: { modo: 'fecha', fecha: e.target.value } })}
+                              />
+                            )}
                           </div>
                         )}
                         {i.porClases && (
@@ -406,7 +525,7 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
                           </div>
                         )}
                         <div className="small text-secondary">
-                          {i.tipo === 'plan' ? (i.porClases ? 'Por clases · no cambia la vigencia' : i.libre && v ? `Del ${fecha(v.desde)} al ${fecha(v.hasta)} · monto libre` : sinDuracion ? 'Sin duración' : v ? `Del ${fecha(v.desde)} al ${fecha(v.hasta)}` : 'Elige al alumno') : `${bs(i.precio)} c/u`}
+                          {i.tipo === 'plan' ? (i.porClases ? 'Por clases · no cambia la vigencia' : i.libre && v ? `Del ${fecha(v.desde)} al ${fecha(v.hasta)}${i.libre.dias ? '' : ' · monto libre'}` : sinDuracion ? 'Sin duración' : v ? `Del ${fecha(v.desde)} al ${fecha(v.hasta)}` : 'Elige al alumno') : `${bs(i.precio)} c/u`}
                         </div>
                       </div>
                       {i.tipo === 'producto' ? (
