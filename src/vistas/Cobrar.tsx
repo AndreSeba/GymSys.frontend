@@ -397,138 +397,13 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
                   const v = i.tipo === 'plan' && alumno ? vistaVigencias[ordenPlanes.indexOf(i.clave)] : null
                   const sinDuracion = i.plan?.duracionUnidad === 'SinDuracion'
                   const variosHorarios = i.plan && i.plan.horarios.length > 1
-                  return (
-                    <div key={i.clave} className="fila-lista">
-                      <div className="min-w-0 flex-grow-1">
-                        <div className="fw-medium lh-sm">{i.nombre}</div>
-                        {i.horario &&
-                          (variosHorarios ? (
-                            <button
-                              type="button"
-                              className="btn btn-link btn-sm p-0 text-decoration-none d-inline-flex align-items-center gap-1"
-                              title="Cambiar horario"
-                              onClick={() => setPlanSinHorario({ plan: i.plan!, alumno, itemClave: i.clave, horarioActualId: i.horario?.id })}
-                            >
-                              <Icono n="reloj" t={13} /> {i.horario.texto} <span className="text-secondary">· Cambiar</span>
-                            </button>
-                          ) : (
-                            <div className="small d-flex align-items-center gap-1">
-                              <Icono n="reloj" t={13} /> {i.horario.texto}
-                            </div>
-                          ))}
-                        {i.tipo === 'plan' && !i.plan?.esTaller && !sinDuracion && !i.porClases && puedeDescontar && (
-                          <div className="chips chips-sm mt-1" role="group" aria-label="Qué paga">
-                            {PERIODOS_RAPIDOS.map((op) => {
-                              const activo = op.dias === null ? !i.libre : i.libre?.dias === op.dias
-                              return (
-                                <button key={op.texto} type="button" className={`chip ${activo ? 'activo' : ''}`} onClick={() => elegirPeriodo(i.clave, op)}>
-                                  {op.texto}
-                                </button>
-                              )
-                            })}
-                            <button
-                              type="button"
-                              className={`chip ${i.libre && !i.libre.dias ? 'activo' : ''}`}
-                              title="Otro monto y hasta cuándo queda vigente"
-                              onClick={() => (i.libre && !i.libre.dias ? elegirPeriodo(i.clave, PERIODOS_RAPIDOS[0]) : i.libre ? editarLibre(i.clave, { dias: undefined, hasta: v?.hasta ?? '' }) : alternarLibre(i.clave, v?.hasta ?? ''))}
-                            >
-                              Otro
-                            </button>
-                          </div>
-                        )}
-                        {i.libre && (
-                          <div className="d-flex align-items-center gap-1 mt-1 flex-wrap">
-                            <div className="input-group input-group-sm" style={{ width: 118 }}>
-                              <span className="input-group-text">Bs</span>
-                              <input className="form-control" inputMode="decimal" aria-label="Monto cobrado" placeholder="0" value={i.libre.monto} onChange={(e) => editarLibre(i.clave, { monto: e.target.value })} />
-                            </div>
-                            {!i.libre.dias && (
-                              <>
-                                <span className="small">hasta</span>
-                                <input className="form-control form-control-sm" style={{ width: 142 }} type="date" aria-label="Vigente hasta" value={i.libre.hasta} onChange={(e) => editarLibre(i.clave, { hasta: e.target.value })} />
-                              </>
-                            )}
-                          </div>
-                        )}
-                        {i.tipo === 'plan' && !i.plan?.esTaller && !sinDuracion && (
-                          <div className="form-check form-switch mt-1">
-                            <input className="form-check-input" type="checkbox" id={`pc-${i.clave}`} checked={!!i.porClases} onChange={() => alternarPorClases(i.clave)} />
-                            <label className="form-check-label small" htmlFor={`pc-${i.clave}`}>
-                              Cobrar por clases
-                            </label>
-                          </div>
-                        )}
-                        {i.tipo === 'plan' && !sinDuracion && !i.porClases && (
-                          <input
-                            className="form-control form-control-sm mt-1"
-                            maxLength={60}
-                            aria-label="Detalle"
-                            placeholder="Detalle (opcional): pagó medio mes…"
-                            value={i.nota ?? ''}
-                            onChange={(e) => editarItem(i.clave, { nota: e.target.value })}
-                          />
-                        )}
-                        {v?.vencio && (v.puedeSeguir || i.inicio) && (
-                          <div className="aviso-inicio mt-2 p-2 rounded small">
-                            <div className="fw-medium mb-1">
-                              Venció el {fecha(v.vencio)}. ¿Siguió viniendo?
-                            </div>
-                            <div className="chips chips-sm" role="group" aria-label="Desde cuándo corre">
-                              {v.puedeSeguir && (
-                                <button type="button" className={`chip ${i.inicio?.modo === 'sigue' ? 'activo' : ''}`} onClick={() => editarItem(i.clave, { inicio: { modo: 'sigue' } })}>
-                                  Sí, desde el {fecha(sumarDias(v.vencio!, 1))}
-                                </button>
-                              )}
-                              <button type="button" className={`chip ${i.inicio?.modo === 'hoy' ? 'activo' : ''}`} onClick={() => editarItem(i.clave, { inicio: { modo: 'hoy' } })}>
-                                No, desde hoy
-                              </button>
-                              <button type="button" className={`chip ${i.inicio?.modo === 'fecha' ? 'activo' : ''}`} onClick={() => editarItem(i.clave, { inicio: { modo: 'fecha', fecha: i.inicio?.fecha ?? sumarDias(v.vencio!, 1) } })}>
-                                Otra fecha
-                              </button>
-                            </div>
-                            {i.inicio?.modo === 'fecha' && (
-                              <input
-                                className="form-control form-control-sm mt-1"
-                                style={{ width: 150 }}
-                                type="date"
-                                aria-label="Empieza el"
-                                min={sumarDias(v.vencio!, 1)}
-                                value={i.inicio.fecha ?? ''}
-                                onChange={(e) => editarItem(i.clave, { inicio: { modo: 'fecha', fecha: e.target.value } })}
-                              />
-                            )}
-                          </div>
-                        )}
-                        {i.porClases && (
-                          <div className="d-flex align-items-center gap-1 mt-1 flex-wrap">
-                            <input
-                              className="form-control form-control-sm"
-                              style={{ width: 62 }}
-                              inputMode="numeric"
-                              aria-label="Cantidad de clases"
-                              placeholder="Clases"
-                              value={i.porClases.clases}
-                              onChange={(e) => editarPorClases(i.clave, { clases: e.target.value })}
-                            />
-                            <span className="small">clases ×</span>
-                            <div className="input-group input-group-sm" style={{ width: 110 }}>
-                              <span className="input-group-text">Bs</span>
-                              <input
-                                className="form-control"
-                                inputMode="decimal"
-                                aria-label="Monto por clase"
-                                placeholder="0"
-                                value={i.porClases.monto}
-                                onChange={(e) => editarPorClases(i.clave, { monto: e.target.value })}
-                              />
-                            </div>
-                          </div>
-                        )}
-                        <div className="small text-secondary">
-                          {i.tipo === 'plan' ? (i.porClases ? 'Por clases · no cambia la vigencia' : i.libre && v ? `Del ${fecha(v.desde)} al ${fecha(v.hasta)}${i.libre.dias ? '' : ' · monto libre'}` : sinDuracion ? 'Sin duración' : v ? `Del ${fecha(v.desde)} al ${fecha(v.hasta)}` : 'Elige al alumno') : `${bs(i.precio)} c/u`}
+                  if (i.tipo === 'producto')
+                    return (
+                      <div key={i.clave} className="fila-lista">
+                        <div className="min-w-0 flex-grow-1">
+                          <div className="fw-medium lh-sm">{i.nombre}</div>
+                          <div className="small text-secondary">{bs(i.precio)} c/u</div>
                         </div>
-                      </div>
-                      {i.tipo === 'producto' ? (
                         <div className="d-flex align-items-center gap-1">
                           <button className="btn btn-sm btn-outline-secondary px-2" onClick={() => cambiarCantidad(i.clave, -1)} aria-label="Uno menos">
                             <Icono n="menos" t={14} />
@@ -540,13 +415,161 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
                             <Icono n="mas" t={14} />
                           </button>
                         </div>
-                      ) : (
-                        <button className="btn btn-sm btn-link text-secondary p-1" onClick={() => cambiarCantidad(i.clave, -1)} aria-label="Quitar">
-                          <Icono n="basura" t={16} />
+                        <div className="tabular fw-semibold text-end" style={{ minWidth: 78 }}>
+                          {bs(totalDe(i))}
+                        </div>
+                      </div>
+                    )
+                  const conDuracion = !i.plan?.esTaller && !sinDuracion
+                  const esOtro = !!i.libre && !i.libre.dias
+                  const elegirOtro = () => (esOtro ? elegirPeriodo(i.clave, PERIODOS_RAPIDOS[0]) : i.libre ? editarLibre(i.clave, { dias: undefined, hasta: v?.hasta ?? '' }) : alternarLibre(i.clave, v?.hasta ?? ''))
+                  const preguntar = !!v?.vencio && (v.puedeSeguir || !!i.inicio)
+                  const opcionesInicio = v?.vencio
+                    ? [
+                        ...(v.puedeSeguir ? [{ modo: 'sigue' as const, titulo: 'Sí, siguió viniendo', detalle: `Mantiene su ciclo · desde el ${fecha(sumarDias(v.vencio, 1))}` }] : []),
+                        { modo: 'hoy' as const, titulo: 'No, empieza hoy', detalle: `Desde el ${fecha(v.auto)}` },
+                        { modo: 'fecha' as const, titulo: 'Otra fecha', detalle: 'Elegir el día de inicio' },
+                      ]
+                    : []
+                  return (
+                    <div key={i.clave} className="linea-plan">
+                      <div className="linea-cab">
+                        <div className="min-w-0 flex-grow-1">
+                          <div className="fw-semibold lh-sm">{i.nombre}</div>
+                          {i.horario &&
+                            (variosHorarios ? (
+                              <button
+                                type="button"
+                                className="btn btn-link btn-sm p-0 text-decoration-none d-inline-flex align-items-center gap-1 small"
+                                title="Cambiar horario"
+                                onClick={() => setPlanSinHorario({ plan: i.plan!, alumno, itemClave: i.clave, horarioActualId: i.horario?.id })}
+                              >
+                                <Icono n="reloj" t={13} /> {i.horario.texto} <span className="text-secondary">· Cambiar</span>
+                              </button>
+                            ) : (
+                              <div className="small text-secondary d-flex align-items-center gap-1">
+                                <Icono n="reloj" t={13} /> {i.horario.texto}
+                              </div>
+                            ))}
+                        </div>
+                        <div className="tabular fw-semibold text-end">{bs(totalDe(i))}</div>
+                        <button className="btn btn-sm btn-link text-secondary p-1 linea-quitar" onClick={() => cambiarCantidad(i.clave, -1)} aria-label="Quitar" title="Quitar">
+                          <Icono n="basura" t={15} />
                         </button>
+                      </div>
+
+                      {conDuracion && !i.porClases && puedeDescontar && (
+                        <div className="segmentado" role="group" aria-label="Qué paga">
+                          {PERIODOS_RAPIDOS.map((op) => {
+                            const activo = op.dias === null ? !i.libre : i.libre?.dias === op.dias
+                            return (
+                              <button key={op.texto} type="button" className={activo ? 'activo' : ''} aria-pressed={activo} onClick={() => elegirPeriodo(i.clave, op)}>
+                                {op.texto}
+                              </button>
+                            )
+                          })}
+                          <button type="button" className={esOtro ? 'activo' : ''} aria-pressed={esOtro} title="Otro monto y hasta cuándo queda vigente" onClick={elegirOtro}>
+                            Otro
+                          </button>
+                        </div>
                       )}
-                      <div className="tabular fw-semibold text-end" style={{ minWidth: 78 }}>
-                        {bs(totalDe(i))}
+
+                      {i.libre && (
+                        <div className="linea-campos">
+                          <label className="campo">
+                            <span>Monto</span>
+                            <div className="input-group input-group-sm">
+                              <span className="input-group-text">Bs</span>
+                              <input className="form-control tabular" inputMode="decimal" placeholder="0" value={i.libre.monto} onChange={(e) => editarLibre(i.clave, { monto: e.target.value })} />
+                            </div>
+                          </label>
+                          {esOtro && (
+                            <label className="campo">
+                              <span>Vigente hasta</span>
+                              <input className="form-control form-control-sm" type="date" value={i.libre.hasta} onChange={(e) => editarLibre(i.clave, { hasta: e.target.value })} />
+                            </label>
+                          )}
+                        </div>
+                      )}
+
+                      {i.porClases && (
+                        <div className="linea-campos">
+                          <label className="campo">
+                            <span>Clases</span>
+                            <input className="form-control form-control-sm tabular" inputMode="numeric" placeholder="0" value={i.porClases.clases} onChange={(e) => editarPorClases(i.clave, { clases: e.target.value })} />
+                          </label>
+                          <label className="campo">
+                            <span>Precio por clase</span>
+                            <div className="input-group input-group-sm">
+                              <span className="input-group-text">Bs</span>
+                              <input className="form-control tabular" inputMode="decimal" placeholder="0" value={i.porClases.monto} onChange={(e) => editarPorClases(i.clave, { monto: e.target.value })} />
+                            </div>
+                          </label>
+                        </div>
+                      )}
+
+                      {!sinDuracion && !i.porClases && (
+                        <label className="campo">
+                          <span>Detalle en el ticket</span>
+                          <input className="form-control form-control-sm" maxLength={60} placeholder="Opcional. Ej.: pagó medio mes" value={i.nota ?? ''} onChange={(e) => editarItem(i.clave, { nota: e.target.value })} />
+                        </label>
+                      )}
+
+                      {preguntar && v?.vencio && (
+                        <div className={`aviso-inicio ${i.inicio ? 'respondido' : ''}`} role="radiogroup" aria-labelledby={`ai-${i.clave}`}>
+                          <div className="aviso-cab" id={`ai-${i.clave}`}>
+                            <Icono n="alerta" t={15} />
+                            <span>
+                              <strong>Venció el {fecha(v.vencio)}</strong>
+                              <span>¿Siguió viniendo después de esa fecha?</span>
+                            </span>
+                          </div>
+                          {opcionesInicio.map((op) => {
+                            const activa = i.inicio?.modo === op.modo
+                            return (
+                              <label key={op.modo} className={`opcion-inicio ${activa ? 'activa' : ''}`}>
+                                <input
+                                  type="radio"
+                                  className="form-check-input"
+                                  name={`inicio-${i.clave}`}
+                                  checked={activa}
+                                  onChange={() => editarItem(i.clave, { inicio: op.modo === 'fecha' ? { modo: 'fecha', fecha: i.inicio?.fecha ?? sumarDias(v.vencio!, 1) } : { modo: op.modo } })}
+                                />
+                                <span className="min-w-0">
+                                  <span className="d-block fw-medium">{op.titulo}</span>
+                                  <span className="d-block text-secondary">{op.detalle}</span>
+                                </span>
+                              </label>
+                            )
+                          })}
+                          {i.inicio?.modo === 'fecha' && (
+                            <input
+                              className="form-control form-control-sm mt-1"
+                              type="date"
+                              aria-label="Empieza el"
+                              min={sumarDias(v.vencio, 1)}
+                              value={i.inicio.fecha ?? ''}
+                              onChange={(e) => editarItem(i.clave, { inicio: { modo: 'fecha', fecha: e.target.value } })}
+                            />
+                          )}
+                        </div>
+                      )}
+
+                      <div className="linea-pie">
+                        <span className="d-inline-flex align-items-center gap-1 min-w-0">
+                          <Icono n="calendario" t={14} />
+                          <span className="tabular">
+                            {i.porClases ? 'Por clases · no cambia la vigencia' : sinDuracion ? 'Sin duración' : v ? `${fecha(v.desde)} → ${fecha(v.hasta)}` : 'Elige al alumno'}
+                          </span>
+                        </span>
+                        {conDuracion && (
+                          <div className="form-check form-switch m-0 small">
+                            <input className="form-check-input" type="checkbox" id={`pc-${i.clave}`} checked={!!i.porClases} onChange={() => alternarPorClases(i.clave)} />
+                            <label className="form-check-label" htmlFor={`pc-${i.clave}`}>
+                              Por clases
+                            </label>
+                          </div>
+                        )}
                       </div>
                     </div>
                   )

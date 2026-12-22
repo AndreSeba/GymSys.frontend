@@ -111,9 +111,34 @@ button.fila-lista:hover { background: var(--bs-tertiary-bg); }
 .chip { border: 1px solid var(--bs-border-color); background: var(--bs-body-bg); color: var(--bs-body-color); border-radius: 999px; padding: 0.3rem 0.8rem; font-size: 0.85rem; font-weight: 500; }
 .chip.activo { background: var(--barra); color: #fff; border-color: var(--barra); }
 [data-bs-theme='dark'] .chip.activo { background: var(--bs-primary); color: var(--on-primary); }
-.chips-sm { gap: 0.3rem; }
-.chips-sm .chip { padding: 0.15rem 0.6rem; font-size: 0.8rem; }
-.aviso-inicio { background: var(--bs-warning-bg-subtle); border: 1px solid var(--bs-warning-border-subtle); }
+
+/* línea de plan en el detalle del cobro */
+.linea-plan { display: flex; flex-direction: column; gap: 0.65rem; padding: 0.9rem; border-bottom: 1px solid var(--bs-border-color); }
+.linea-plan:last-child { border-bottom: 0; }
+.linea-cab { display: flex; align-items: flex-start; gap: 0.5rem; }
+.linea-cab .tabular { padding-top: 1px; }
+.linea-quitar { margin: -0.2rem -0.35rem 0 0; line-height: 1; }
+.linea-quitar:hover { color: var(--bs-danger) !important; }
+.segmentado { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; padding: 3px; border-radius: 10px; background: var(--bs-tertiary-bg); border: 1px solid var(--bs-border-color); }
+.segmentado button { border: 0; background: transparent; color: var(--bs-secondary-color); font-size: 0.78rem; font-weight: 500; padding: 0.38rem 0.2rem; border-radius: 7px; white-space: nowrap; transition: background-color 0.12s ease, color 0.12s ease; }
+.segmentado button:hover { color: var(--bs-body-color); }
+.segmentado button.activo { background: var(--bs-primary); color: var(--on-primary); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2); }
+.linea-campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 0.5rem; }
+.campo { display: flex; flex-direction: column; gap: 0.25rem; margin: 0; min-width: 0; }
+.campo > span { font-size: 0.72rem; font-weight: 500; color: var(--bs-secondary-color); letter-spacing: 0.01em; }
+.aviso-inicio { margin: 0; padding: 0.7rem; border-radius: 10px; background: color-mix(in srgb, var(--bs-warning) 7%, transparent); border: 1px solid color-mix(in srgb, var(--bs-warning) 35%, var(--bs-border-color)); display: flex; flex-direction: column; gap: 0.15rem; }
+.aviso-inicio.respondido { background: transparent; border-color: var(--bs-border-color); }
+.aviso-cab { margin: 0 0 0.35rem; font-size: 0.82rem; display: flex; gap: 0.5rem; align-items: flex-start; color: var(--bs-body-color); }
+.aviso-cab > svg { color: var(--bs-warning); flex: none; margin-top: 2px; }
+.aviso-cab > span { display: flex; flex-direction: column; line-height: 1.3; }
+.aviso-cab > span > span { color: var(--bs-secondary-color); }
+.opcion-inicio { display: flex; align-items: flex-start; gap: 0.55rem; padding: 0.4rem 0.5rem; border-radius: 8px; border: 1px solid transparent; font-size: 0.8rem; line-height: 1.3; cursor: pointer; margin: 0; }
+.opcion-inicio:hover { background: var(--bs-tertiary-bg); }
+.opcion-inicio.activa { background: var(--bs-body-bg); border-color: var(--bs-primary); }
+.opcion-inicio .form-check-input { margin: 0.1rem 0 0; flex: none; border-color: var(--bs-secondary-color); background-color: transparent; }
+.opcion-inicio .form-check-input:checked { background-color: var(--bs-primary); border-color: var(--bs-primary); }
+.linea-pie { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; font-size: 0.78rem; color: var(--bs-secondary-color); }
+.linea-pie .form-check-label { color: var(--bs-secondary-color); }
 
 /* ------------------------------ cobrar ------------------------------ */
 .rejilla-botones { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.6rem; }
