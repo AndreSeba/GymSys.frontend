@@ -618,3 +618,16 @@ button.fila-lista:hover { background: var(--bs-tertiary-bg); }
 .pub-whatsapp { position: fixed; right: 1rem; bottom: 1rem; z-index: 40; display: inline-flex; align-items: center; gap: 0.5rem; background: #25d366; color: #fff; padding: 0.75rem 1.1rem; border-radius: 999px; font-weight: 700; text-decoration: none; box-shadow: 0 4px 14px rgba(0,0,0,0.35); }
 .pub-whatsapp:hover { color: #fff; filter: brightness(1.05); }
 .pub { padding-bottom: 4.5rem; }
+
+/* Campanita de avisos (arriba a la derecha) */
+.campanita { position: relative; }
+.campanita.con-nuevos { color: var(--bs-warning); }
+.campanita-numero { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--bs-danger); color: #fff; font-size: 0.68rem; font-weight: 700; line-height: 18px; text-align: center; }
+.panel-avisos { position: fixed; right: 12px; top: 60px; width: min(380px, calc(100vw - 24px)); background: var(--bs-body-bg); border: 1px solid var(--bs-border-color); border-radius: 12px; z-index: 1060; overflow: hidden; }
+.panel-avisos-cuerpo { max-height: min(70vh, 520px); overflow-y: auto; }
+.aviso-grupo { padding: 0.5rem 1rem 0.25rem; font-size: 0.7rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--bs-secondary-color); }
+.aviso-item { display: flex; gap: 0.6rem; padding: 0.6rem 1rem; font-size: 0.85rem; border-bottom: 1px solid var(--bs-border-color-translucent); }
+.aviso-item.nuevo { background: color-mix(in srgb, var(--bs-warning) 6%, transparent); }
+.aviso-punto { width: 8px; height: 8px; border-radius: 50%; margin-top: 6px; flex: none; }
+.aviso-punto.cobrar { background: var(--bs-warning); }
+.aviso-punto.vencio { background: var(--bs-danger); }

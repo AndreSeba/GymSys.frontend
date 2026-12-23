@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useState, useSyncExternalStore } from 'react'
 import { api, elegirSucursal, getSesion, nombreSucursalActiva, puede, refrescarSesion, setSesion, sucursalActiva, suscribirSesion, TODAS, variasSucursales } from './api'
 import { alternarTema, esTemaOscuro, getApariencia, setApariencia, suscribirApariencia } from './apariencia'
+import { Campanita } from './Campanita'
 import { bs } from './formato'
 import { Icono, type NombreIcono } from './Icono'
 import { NOMBRE_SISTEMA } from './marca'
@@ -569,6 +570,9 @@ export function App() {
 
           {/* Arriba a la derecha (estilo Gymkhana): Deshacer + Selector de Gimnasio + Tema Oscuro/Claro + Salir */}
           <div className="ms-auto d-flex align-items-center gap-1 gap-sm-2">
+            {!u.esSuperAdmin && puede('cobros.crear', 'alumnos.ver', 'ventas.ver') && (
+              <Campanita usuarioId={u.id} recargarCon={`${hash.ruta}|${hash.param ?? ''}|${sucursal ?? ''}`} />
+            )}
             {!u.esSuperAdmin && (
               <button
                 type="button"

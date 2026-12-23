@@ -57,10 +57,13 @@ const finDelPlan = (p: Plan, desde: string) => (p.duracionUnidad === 'Meses' ? s
 
 type EntradaVigencia = { plan: Plan; porClases: boolean; hastaLibre?: string; diasLibre?: number }
 /** Si sigue vigente, el periodo nuevo empieza cuando termina el actual; si ya venció, empieza hoy.
-    (Quien sigue viniendo sin pagar queda con una deuda a tiempo, en vez de correr las fechas al pagar tarde.) */
-type Vigencia = { desde: string; hasta: string }
+    Al dejar deuda de quien venció hace poco y siguió viniendo, sigue su ciclo: empieza el día después de que venció
+    (vencía el 20 y paga otro día: el mes nuevo va del 21 al 20). `auto` es el inicio sin ese ajuste. */
+type Vigencia = { desde: string; hasta: string; auto: string; sigueCiclo: boolean }
+// Como en el servidor (Alumno.MaximoDiasInicioAtras).
+const MAX_DIAS_INICIO_ATRAS = 92
 
-function vigencias(alumno: Alumno | null, planes: EntradaVigencia[]): (Vigencia | null)[] {
+function vigencias(alumno: Alumno | null, planes: EntradaVigencia[], debe = false): (Vigencia | null)[] {
   const hoy = hoyIso()
   const hastaPorDisciplina = new Map<string, string>()
   for (const m of alumno?.membresias ?? []) hastaPorDisciplina.set(m.disciplinaId ?? '', m.vigenteHasta)
@@ -68,10 +71,14 @@ function vigencias(alumno: Alumno | null, planes: EntradaVigencia[]): (Vigencia 
     if (porClases || p.duracionUnidad === 'SinDuracion') return null // clase suelta / pase / por clases: no crea vigencia
     const clave = p.disciplinaId ?? ''
     const anterior = hastaPorDisciplina.get(clave)
-    const desde = anterior && anterior >= hoy ? sumarDias(anterior, 1) : hoy
-    const hasta = diasLibre ? sumarDias(desde, diasLibre - 1) : esFecha(hastaLibre) ? hastaLibre! : finDelPlan(p, desde)
+    const auto = anterior && anterior >= hoy ? sumarDias(anterior, 1) : hoy
+    const finDesde = (d: string) => (diasLibre ? sumarDias(d, diasLibre - 1) : esFecha(hastaLibre) ? hastaLibre! : finDelPlan(p, d))
+    const seguiria = debe && anterior && anterior < hoy ? sumarDias(anterior, 1) : null
+    const sigueCiclo = !!seguiria && seguiria >= sumarDias(hoy, -MAX_DIAS_INICIO_ATRAS) && finDesde(seguiria) >= hoy
+    const desde = sigueCiclo ? seguiria! : auto
+    const hasta = finDesde(desde)
     hastaPorDisciplina.set(clave, hasta)
-    return { desde, hasta }
+    return { desde, hasta, auto, sigueCiclo }
   })
 }
 
@@ -102,6 +109,8 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
   const puedeDejarDeuda = puede('cobros.deuda')
   // Deudas pendientes del alumno elegido: se pueden sumar al cobro para pagarlas.
   const [deudas, setDeudas] = useState<Deuda[]>([])
+  // Al dejar deuda: cuándo dijo que va a pagar (ese día avisa la campanita).
+  const [pagaraEl, setPagaraEl] = useState('')
   // Plan tocado sin alumno elegido: se pregunta para quién es antes de agregarlo.
   const [planSinAlumno, setPlanSinAlumno] = useState<Plan | null>(null)
   // Plan con varios horarios: se pregunta en cuál viene (al agregar o al cambiar desde el carrito).
@@ -155,9 +164,10 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
       vigencias(
         alumno,
         items.filter((i) => i.tipo === 'plan').map((i) => ({ plan: i.plan!, porClases: !!i.porClases, hastaLibre: i.libre?.hasta, diasLibre: i.libre?.dias })),
+        medio === 'Debe',
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [alumno, items.map((i) => [i.id, i.porClases ? '*' : '', i.libre?.hasta, i.libre?.dias].join('|')).join()],
+    [alumno, medio, items.map((i) => [i.id, i.porClases ? '*' : '', i.libre?.hasta, i.libre?.dias].join('|')).join()],
   )
 
   // Solo los planes pueden quedar como deuda (y no se paga una deuda dejando otra).
@@ -259,6 +269,7 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
     setRecibido('')
     setMixtoQr('')
     setConFactura(false)
+    setPagaraEl('')
     if (alumnoInicialId) ir('cobrar')
   }
 
@@ -276,6 +287,7 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
     if (malPorClases) return `Indica las clases y el monto por clase de ${malPorClases.nombre}`
     if (items.some((i) => i.tipo === 'plan' && !i.porClases && i.plan!.duracionUnidad !== 'SinDuracion') && !alumno) return 'Elige al alumno para cobrar el plan'
     if (debe && !sePuedeDejarDeuda) return 'Solo los planes pueden quedar como deuda'
+    if (debe && (!esFecha(pagaraEl) || pagaraEl < hoyIso())) return 'Indica cuándo va a pagar'
     if (medio === 'Efectivo' && montoRecibido > 0 && montoRecibido < total) return 'El monto recibido no alcanza'
     if (medio === 'Mixto' && (!(qrMixto > 0) || qrMixto >= total)) return 'Indica cuánto paga por QR en el pago mixto'
     if (conFactura && (!razon.trim() || !nit.trim())) return 'Completa razón social y NIT para la factura'
@@ -303,12 +315,14 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
           : i.tipo === 'plan'
           ? (() => {
               const v = vistaVigencias[ordenPlanes.indexOf(i.clave)]
+              const manual = v && v.desde !== v.auto
               return {
                 planId: i.id,
                 horarioId: i.horario?.id ?? null,
                 cantidad: 1,
                 ...(i.porClases ? { clases: clasesDe(i), precioPorClase: precioDe(i) } : {}),
                 ...(i.libre && v ? { montoLibre: precioDe(i), vigenteHasta: i.libre.dias ? v.hasta : i.libre.hasta } : {}),
+                ...(manual ? { vigenteDesde: v.desde } : {}),
                 ...(!i.porClases && limpio(i.nota ?? '') ? { nota: limpio(i.nota ?? '')! } : {}),
               }
             })()
@@ -319,6 +333,7 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
       pagos,
       factura: conFactura && !debe ? { razonSocial: razon.trim(), nit: nit.trim() } : null,
       dejarDeuda: debe,
+      pagaraEl: debe ? pagaraEl : null,
     }
     setEnviando(true)
     try {
@@ -396,7 +411,7 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
                       <strong>Debe {bs(deudas.reduce((s, d) => s + d.monto, 0))}</strong>
                       {deudas.map((d) => (
                         <div key={d.cobroId} className="small text-secondary text-truncate">
-                          {d.detalle} · desde el {fechaDia(d.fecha)}
+                          {d.detalle} · {d.pagaraEl ? `paga el ${fecha(d.pagaraEl)}` : `desde el ${fechaDia(d.fecha)}`}
                         </div>
                       ))}
                     </div>
@@ -702,8 +717,25 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
                       ))}
                     </div>
                     {debe && (
-                      <div className="small text-secondary">
-                        El plan se activa hoy y <strong>{alumno?.nombre}</strong> queda debiendo {bs(total)}. No entra a la caja hasta que pague.
+                      <div className="d-flex flex-column gap-2">
+                        <label className="campo">
+                          <span>¿Cuándo va a pagar?</span>
+                          <div className="d-flex gap-2 flex-wrap align-items-center">
+                            <input className="form-control form-control-sm" style={{ maxWidth: 160 }} type="date" min={hoyIso()} value={pagaraEl} onChange={(e) => setPagaraEl(e.target.value)} />
+                            {[
+                              ['Mañana', 1],
+                              ['En 3 días', 3],
+                              ['En 1 semana', 7],
+                            ].map(([t, d]) => (
+                              <button key={t} type="button" className={`chip ${pagaraEl === sumarDias(hoyIso(), d as number) ? 'activo' : ''}`} onClick={() => setPagaraEl(sumarDias(hoyIso(), d as number))}>
+                                {t}
+                              </button>
+                            ))}
+                          </div>
+                        </label>
+                        <div className="small text-secondary">
+                          El plan queda activo{vistaVigencias.some((v) => v?.sigueCiclo) ? ' siguiendo su ciclo (desde el día después de que venció)' : ' desde hoy'} y <strong>{alumno?.nombre}</strong> queda debiendo {bs(total)}. No entra a la caja hasta que pague; ese día la campanita avisa.
+                        </div>
                       </div>
                     )}
                     {medio === 'Efectivo' && (

@@ -304,6 +304,7 @@ export function TicketCobro({ t }: { t: Ticket }) {
           <span>{bs((t.saldo ?? 0) > 0 ? t.saldo! : t.total)}</span>
         </div>
       )}
+      {t.esDeuda && (t.saldo ?? 0) > 0 && t.pagaraEl && <div className="fila">Paga el {fecha(t.pagaraEl)}</div>}
       {t.requiereFactura && (
         <>
           <div className="raya" />

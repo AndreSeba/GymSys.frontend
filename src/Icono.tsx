@@ -8,6 +8,7 @@ const TRAZOS: Record<string, ReactNode> = {
       <path d="M12 7v5l3 2" />
     </>
   ),
+  campana: <path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15L6 16ZM10 20a2 2 0 0 0 4 0" />,
   capas: <path d="m12 3 9 5-9 5-9-5 9-5ZM3 13l9 5 9-5" />,
   inicio: <path d="M3 11 12 4l9 7M5 10v10h5v-6h4v6h5V10" />,
   cobrar: (

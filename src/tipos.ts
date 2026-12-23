@@ -247,6 +247,8 @@ export type NuevoCobro = {
   factura: { razonSocial: string | null; nit: string | null } | null
   /** Activa los planes sin cobrar: queda como deuda y no entra plata a la caja. */
   dejarDeuda?: boolean
+  /** Cuándo dijo que va a pagar (obligatorio al dejar deuda). */
+  pagaraEl?: string | null
 }
 export type TicketLinea = { descripcion: string; cantidad: number; precioUnitario: number; subtotal: number; vigenciaDesde: string | null; vigenciaHasta: string | null; horario: string | null }
 export type Ticket = {
@@ -284,9 +286,12 @@ export type Ticket = {
   alumnoTelefono?: string | null
   esDeuda?: boolean
   saldo?: number
+  pagaraEl?: string | null
 }
 export type CobroResumen = { id: string; numero: number; fecha: string; alumno: string | null; detalle: string; total: number; medios: string; cajero: string; requiereFactura: boolean; numeroFactura: string | null; anulado: boolean; sePuedeAnular: boolean; sucursal?: string | null; esDeuda?: boolean; saldo?: number }
-export type Deuda = { cobroId: string; numero: number; fecha: string; alumnoId: string; alumno: string; telefono: string | null; detalle: string; monto: number; dias: number; cajero: string; sucursal: string | null }
+export type Deuda = { cobroId: string; numero: number; fecha: string; alumnoId: string; alumno: string; telefono: string | null; detalle: string; monto: number; dias: number; cajero: string; sucursal: string | null; pagaraEl: string | null }
+/** Aviso de la campanita: 'vencio' = se le acabó el plan; 'cobrar' = hoy (o antes) dijo que pagaba su deuda. */
+export type Notificacion = { id: string; tipo: 'vencio' | 'cobrar'; titulo: string; detalle: string; fecha: string; alumnoId: string; alumno: string; telefono: string | null; monto: number | null; cobroId: string | null }
 export type PendienteFactura = { id: string; numero: number; fecha: string; alumno: string | null; razonSocial: string; nit: string; detalle: string; total: number }
 
 export type Ingresos = { efectivo: number; qr: number; tarjeta: number; total: number; cobros: number }
