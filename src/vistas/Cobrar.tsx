@@ -28,8 +28,9 @@ type Item = {
   /** Pago de una deuda anterior (se paga completa). */
   deuda?: Deuda
 }
-// 'Debe': activa los planes sin cobrar; queda como deuda y entra a la caja el día que se paga.
-type Medio = MedioDePago | 'Mixto' | 'Debe'
+type Medio = MedioDePago | 'Mixto'
+/** Al llegar desde Deudas → "Registrar deuda", Cobrar abre con el interruptor de deuda prendido para ese alumno. */
+export const CLAVE_NUEVA_DEUDA = 'posgym-nueva-deuda'
 
 // Clave local de cada ítem del carrito. (crypto.randomUUID no existe al abrir por la IP de la red local: no es https.)
 let ultimaClave = 0
@@ -74,7 +75,7 @@ function vigencias(alumno: Alumno | null, planes: EntradaVigencia[], debe = fals
     const auto = anterior && anterior >= hoy ? sumarDias(anterior, 1) : hoy
     const finDesde = (d: string) => (diasLibre ? sumarDias(d, diasLibre - 1) : esFecha(hastaLibre) ? hastaLibre! : finDelPlan(p, d))
     const seguiria = debe && anterior && anterior < hoy ? sumarDias(anterior, 1) : null
-    const sigueCiclo = !!seguiria && seguiria >= sumarDias(hoy, -MAX_DIAS_INICIO_ATRAS) && finDesde(seguiria) >= hoy
+    const sigueCiclo = !!seguiria && seguiria < hoy && seguiria >= sumarDias(hoy, -MAX_DIAS_INICIO_ATRAS) && finDesde(seguiria) >= hoy
     const desde = sigueCiclo ? seguiria! : auto
     const hasta = finDesde(desde)
     hastaPorDisciplina.set(clave, hasta)
@@ -111,6 +112,8 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
   const [deudas, setDeudas] = useState<Deuda[]>([])
   // Al dejar deuda: cuándo dijo que va a pagar (ese día avisa la campanita).
   const [pagaraEl, setPagaraEl] = useState('')
+  // Interruptor "Dejar como deuda": activa los planes sin cobrar; entra a la caja el día que se paga.
+  const [deuda, setDeuda] = useState(false)
   // Plan tocado sin alumno elegido: se pregunta para quién es antes de agregarlo.
   const [planSinAlumno, setPlanSinAlumno] = useState<Plan | null>(null)
   // Plan con varios horarios: se pregunta en cuál viene (al agregar o al cambiar desde el carrito).
@@ -121,6 +124,10 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
   useEffect(() => {
     if (!alumnoInicialId) return
     api.alumno(alumnoInicialId).then((d) => setAlumno(d.alumno), avisarError)
+    if (sessionStorage.getItem(CLAVE_NUEVA_DEUDA) === alumnoInicialId) {
+      sessionStorage.removeItem(CLAVE_NUEVA_DEUDA)
+      setDeuda(true)
+    }
   }, [alumnoInicialId])
 
   useEffect(() => {
@@ -164,18 +171,15 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
       vigencias(
         alumno,
         items.filter((i) => i.tipo === 'plan').map((i) => ({ plan: i.plan!, porClases: !!i.porClases, hastaLibre: i.libre?.hasta, diasLibre: i.libre?.dias })),
-        medio === 'Debe',
+        deuda,
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [alumno, medio, items.map((i) => [i.id, i.porClases ? '*' : '', i.libre?.hasta, i.libre?.dias].join('|')).join()],
+    [alumno, deuda, items.map((i) => [i.id, i.porClases ? '*' : '', i.libre?.hasta, i.libre?.dias].join('|')).join()],
   )
 
   // Solo los planes pueden quedar como deuda (y no se paga una deuda dejando otra).
   const sePuedeDejarDeuda = puedeDejarDeuda && !!alumno && items.length > 0 && items.every((i) => i.tipo === 'plan')
-  const debe = medio === 'Debe'
-  useEffect(() => {
-    if (debe && !sePuedeDejarDeuda) setMedio('Efectivo')
-  }, [debe, sePuedeDejarDeuda])
+  const debe = deuda && sePuedeDejarDeuda
   useEffect(() => {
     if (debe) setConFactura(false)
   }, [debe])
@@ -266,6 +270,7 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
     setDescValor('')
     setDescMotivo('')
     setMedio('Efectivo')
+    setDeuda(false)
     setRecibido('')
     setMixtoQr('')
     setConFactura(false)
@@ -286,11 +291,10 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
     const malPorClases = items.find((i) => i.porClases && (clasesDe(i) < 1 || clasesDe(i) > 99 || !(precioDe(i) > 0)))
     if (malPorClases) return `Indica las clases y el monto por clase de ${malPorClases.nombre}`
     if (items.some((i) => i.tipo === 'plan' && !i.porClases && i.plan!.duracionUnidad !== 'SinDuracion') && !alumno) return 'Elige al alumno para cobrar el plan'
-    if (debe && !sePuedeDejarDeuda) return 'Solo los planes pueden quedar como deuda'
     if (debe && (!esFecha(pagaraEl) || pagaraEl < hoyIso())) return 'Indica cuándo va a pagar'
-    if (medio === 'Efectivo' && montoRecibido > 0 && montoRecibido < total) return 'El monto recibido no alcanza'
-    if (medio === 'Mixto' && (!(qrMixto > 0) || qrMixto >= total)) return 'Indica cuánto paga por QR en el pago mixto'
-    if (conFactura && (!razon.trim() || !nit.trim())) return 'Completa razón social y NIT para la factura'
+    if (!debe && medio === 'Efectivo' && montoRecibido > 0 && montoRecibido < total) return 'El monto recibido no alcanza'
+    if (!debe && medio === 'Mixto' && (!(qrMixto > 0) || qrMixto >= total)) return 'Indica cuánto paga por QR en el pago mixto'
+    if (!debe && conFactura && (!razon.trim() || !nit.trim())) return 'Completa razón social y NIT para la factura'
     return null
   })()
 
@@ -701,21 +705,31 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
                 </div>
 
                 {/* medio de pago */}
+                {total > 0 && sePuedeDejarDeuda && (
+                  <div className={`interruptor-deuda ${debe ? 'activo' : ''}`}>
+                    <div className="form-check form-switch m-0">
+                      <input className="form-check-input" type="checkbox" id="dejarDeuda" checked={deuda} onChange={(e) => setDeuda(e.target.checked)} />
+                      <label className="form-check-label small fw-semibold" htmlFor="dejarDeuda">
+                        Dejar como deuda
+                      </label>
+                    </div>
+                    <div className="small text-secondary">Activa el plan ahora y paga después.</div>
+                  </div>
+                )}
                 {total > 0 && (
                   <div>
-                    <div className="small fw-semibold mb-2">¿Cómo paga?</div>
-                    <div className="medios mb-2">
-                      {(['Efectivo', 'Qr', 'Tarjeta', 'Mixto', ...(sePuedeDejarDeuda ? ['Debe'] : [])] as Medio[]).map((m) => (
-                        <button
-                          key={m}
-                          className={`btn btn-outline-dark-tema ${medio === m ? 'active' : ''}`}
-                          title={m === 'Debe' ? 'Activa el plan y paga después: queda como deuda' : undefined}
-                          onClick={() => setMedio(m)}
-                        >
-                          {m === 'Qr' ? 'QR' : m}
-                        </button>
-                      ))}
-                    </div>
+                    {!debe && (
+                      <>
+                        <div className="small fw-semibold mb-2">¿Cómo paga?</div>
+                        <div className="medios mb-2">
+                          {(['Efectivo', 'Qr', 'Tarjeta', 'Mixto'] as Medio[]).map((m) => (
+                            <button key={m} className={`btn btn-outline-dark-tema ${medio === m ? 'active' : ''}`} onClick={() => setMedio(m)}>
+                              {m === 'Qr' ? 'QR' : m}
+                            </button>
+                          ))}
+                        </div>
+                      </>
+                    )}
                     {debe && (
                       <div className="d-flex flex-column gap-2">
                         <label className="campo">
@@ -738,7 +752,7 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
                         </div>
                       </div>
                     )}
-                    {medio === 'Efectivo' && (
+                    {!debe && medio === 'Efectivo' && (
                       <div className="d-flex align-items-center gap-2">
                         <div className="input-group input-group-sm" style={{ maxWidth: 170 }}>
                           <span className="input-group-text">Recibe Bs</span>
@@ -749,8 +763,8 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
                         )}
                       </div>
                     )}
-                    {medio === 'Qr' && <div className="small text-secondary">Verifica en la app del banco que el pago llegó antes de cobrar.</div>}
-                    {medio === 'Mixto' && (
+                    {!debe && medio === 'Qr' && <div className="small text-secondary">Verifica en la app del banco que el pago llegó antes de cobrar.</div>}
+                    {!debe && medio === 'Mixto' && (
                       <div className="d-flex align-items-center gap-2 flex-wrap">
                         <div className="input-group input-group-sm" style={{ maxWidth: 150 }}>
                           <span className="input-group-text">QR Bs</span>

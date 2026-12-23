@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { api, getSesion, puede } from '../api'
 import { ir } from '../App'
 import { bs, enlaceWhatsApp, exportarCsv, fecha, fechaDia, hoyIso, limpio, sumarDias } from '../formato'
 import { Icono } from '../Icono'
-import type { Deuda } from '../tipos'
+import type { Alumno, Deuda } from '../tipos'
+import { CLAVE_NUEVA_DEUDA } from './Cobrar'
 import { Avatar, avisar, avisarError, Buscador, Cargando, Modal, Vacio, useDatos } from '../ui'
 
 /* Deudas pendientes: planes que se activaron para pagar después. La plata entra a la caja el día que se cobra la deuda.
@@ -14,6 +15,8 @@ export function Deudas() {
   const [texto, setTexto] = useState('')
   const [cambiando, setCambiando] = useState<Deuda | null>(null)
   const [borrando, setBorrando] = useState<Deuda | null>(null)
+  const [registrando, setRegistrando] = useState(false)
+  const puedeRegistrar = puede('cobros.deuda')
   const puedeCobrar = puede('cobros.crear')
   const puedeGestionar = puede('cobros.deuda', 'cobros.anular')
   const hoy = hoyIso()
@@ -44,7 +47,12 @@ export function Deudas() {
     <div>
       <div className="d-flex align-items-center justify-content-between mb-3 gap-2 flex-wrap">
         <h1 className="titulo-pagina">Deudas</h1>
-        <div className="d-flex align-items-center gap-2">
+        <div className="d-flex align-items-center gap-2 flex-wrap">
+          {puedeRegistrar && (
+            <button className="btn btn-sm btn-primary" onClick={() => setRegistrando(true)}>
+              <Icono n="mas" t={15} /> Registrar deuda
+            </button>
+          )}
           <span className="badge text-bg-warning rounded-pill px-3 py-2">
             {lista.length} {lista.length === 1 ? 'deuda' : 'deudas'} · {bs(total)}
           </span>
@@ -140,6 +148,7 @@ export function Deudas() {
           }}
         />
       )}
+      {registrando && <ElegirAlumnoDeuda onCerrar={() => setRegistrando(false)} />}
       {borrando && (
         <BorrarDeuda
           deuda={borrando}
@@ -242,6 +251,49 @@ function BorrarDeuda({ deuda, onCerrar, onListo }: { deuda: Deuda; onCerrar: () 
       </p>
       <label className="form-label small fw-semibold">Motivo</label>
       <input className="form-control" maxLength={200} value={motivo} onChange={(e) => setMotivo(e.target.value)} />
+    </Modal>
+  )
+}
+
+/** "Registrar deuda": se elige al alumno y se abre Cobrar con el interruptor de deuda prendido (ahí se elige el plan,
+    se ve la vigencia y se pone cuándo va a pagar). */
+function ElegirAlumnoDeuda({ onCerrar }: { onCerrar: () => void }) {
+  const [todos, setTodos] = useState<Alumno[] | null>(null)
+  const [texto, setTexto] = useState('')
+  useEffect(() => {
+    api.alumnos().then(setTodos, avisarError)
+  }, [])
+  const lista = useMemo(() => {
+    const t = texto.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    return (todos ?? [])
+      .filter((a) => !t || a.nombre.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes(t) || (a.telefono ?? '').includes(t) || (a.ci ?? '').includes(t))
+      .slice(0, 60)
+  }, [todos, texto])
+  function elegir(a: Alumno) {
+    sessionStorage.setItem(CLAVE_NUEVA_DEUDA, a.id)
+    onCerrar()
+    ir('cobrar', a.id)
+  }
+  return (
+    <Modal titulo="Registrar deuda: ¿de quién?" onCerrar={onCerrar}>
+      <p className="small text-secondary">Elige al alumno. Se abre Cobrar con "Dejar como deuda" prendido: ahí eliges el plan y cuándo va a pagar.</p>
+      <Buscador className="mb-2" autoFocus placeholder="Buscar por nombre, CI o celular…" valor={texto} onChange={setTexto} />
+      {!todos ? (
+        <Cargando />
+      ) : (
+        <div className="border rounded" style={{ maxHeight: '45vh', overflowY: 'auto' }}>
+          {lista.length === 0 && <div className="p-3 small text-secondary">No hay alumnos con "{texto}".</div>}
+          {lista.map((a) => (
+            <button key={a.id} type="button" className="fila-lista w-100 text-start border-0 bg-transparent" onClick={() => elegir(a)}>
+              <Avatar nombre={a.nombre} />
+              <div className="min-w-0">
+                <div className="fw-semibold text-truncate">{a.nombre}</div>
+                <div className="small text-secondary">{a.telefono ?? 'Sin celular'}</div>
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
     </Modal>
   )
 }

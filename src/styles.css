@@ -631,3 +631,8 @@ button.fila-lista:hover { background: var(--bs-tertiary-bg); }
 .aviso-punto { width: 8px; height: 8px; border-radius: 50%; margin-top: 6px; flex: none; }
 .aviso-punto.cobrar { background: var(--bs-warning); }
 .aviso-punto.vencio { background: var(--bs-danger); }
+
+/* Interruptor "Dejar como deuda" en Cobrar */
+.interruptor-deuda { display: flex; flex-direction: column; gap: 0.15rem; padding: 0.55rem 0.75rem; border: 1px dashed var(--bs-border-color); border-radius: 10px; }
+.interruptor-deuda.activo { border-style: solid; border-color: #fd7e14; background: color-mix(in srgb, #fd7e14 8%, transparent); }
+.interruptor-deuda.activo .form-check-input { background-color: #fd7e14; border-color: #fd7e14; }
