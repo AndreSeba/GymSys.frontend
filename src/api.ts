@@ -160,6 +160,7 @@ export const api = {
   crearAlumno: (a: GuardarAlumno) => pedir<Alumno>('POST', '/alumnos', a),
   actualizarAlumno: (id: string, a: GuardarAlumno) => pedir<Alumno>('PUT', `/alumnos/${id}`, a),
   estadoAlumno: (id: string, activo: boolean) => pedir<Alumno>('PUT', `/alumnos/${id}/estado`, { activo }),
+  dejarDisciplina: (id: string, disciplinaId: string | null) => pedir<Alumno>('PUT', `/alumnos/${id}/dejar-disciplina`, { disciplinaId }),
   leerPlanilla: (archivo: File) => {
     const datos = new FormData()
     datos.append('archivo', archivo)

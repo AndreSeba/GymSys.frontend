@@ -636,3 +636,7 @@ button.fila-lista:hover { background: var(--bs-tertiary-bg); }
 .interruptor-deuda { display: flex; flex-direction: column; gap: 0.15rem; padding: 0.55rem 0.75rem; border: 1px dashed var(--bs-border-color); border-radius: 10px; }
 .interruptor-deuda.activo { border-style: solid; border-color: #fd7e14; background: color-mix(in srgb, #fd7e14 8%, transparent); }
 .interruptor-deuda.activo .form-check-input { background-color: #fd7e14; border-color: #fd7e14; }
+
+/* × en la etiqueta de una disciplina vencida (Cobrar): "ya no viene a esta disciplina" */
+.mini-quitar { border: 0; background: transparent; color: inherit; padding: 0 0 0 0.35rem; font-weight: 700; line-height: 1; cursor: pointer; opacity: 0.7; }
+.mini-quitar:hover { opacity: 1; }

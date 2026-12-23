@@ -4,6 +4,7 @@ import { ir } from '../App'
 import { bs, fecha, fechaDia, hoyIso, limpio, numero, r2, sumarDias, sumarMeses, textoVencimiento } from '../formato'
 import { Icono } from '../Icono'
 import { BotonWhatsAppTicket, imprimir, TicketCobro } from '../impresion'
+import { dejarDisciplina } from './dejarDisciplina'
 import type { Alumno, Deuda, EstadoMembresia, Horario, MedioDePago, NuevoCobro, Oferta, Plan, Producto, Ticket, TipoDescuento, TurnoCaja } from '../tipos'
 import { Avatar, avisar, avisarError, Buscador, Cargando, EstadoBadge, Modal, useDatos } from '../ui'
 import { AlertaCajaCerrada } from './Caja'
@@ -393,6 +394,20 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
                       {alumno.membresias.map((m) => (
                         <span key={m.disciplina} className={`mini ${m.estado}`} title={[m.plan, m.horario].filter(Boolean).join(' · ')}>
                           {m.disciplina}: {m.estado === 'Vencido' ? `venció ${fecha(m.vigenteHasta)}` : `hasta ${fecha(m.vigenteHasta)}`}
+                          {m.estado === 'Vencido' && puedeEditarAlumno && alumno.membresias.length > 1 && (
+                            <button
+                              type="button"
+                              className="mini-quitar"
+                              title={`Ya no viene a ${m.disciplina}: quitarla`}
+                              aria-label={`Ya no viene a ${m.disciplina}`}
+                              onClick={async () => {
+                                const nuevo = await dejarDisciplina(alumno, m)
+                                if (nuevo) setAlumno(nuevo)
+                              }}
+                            >
+                              ×
+                            </button>
+                          )}
                         </span>
                       ))}
                     </div>

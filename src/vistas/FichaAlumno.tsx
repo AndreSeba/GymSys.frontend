@@ -5,6 +5,7 @@ import { bs, fecha, fechaHora, hoyIso, NOMBRE_MEDIO, textoVencimiento } from '..
 import { Icono } from '../Icono'
 import { ModalWhatsAppAlumno, reimprimirTicket } from '../impresion'
 import type { AlumnoFicha, CobroDetalle, TicketLinea } from '../tipos'
+import { dejarDisciplina } from './dejarDisciplina'
 import { Avatar, BotonIcono, Cargando, EstadoBadge, PuntoEstado, useDatos, usePaginado, Vacio } from '../ui'
 import { useAccionesAlumno } from './accionesAlumno'
 import { DetalleCobro } from './DetalleCobro'
@@ -120,6 +121,17 @@ export function FichaAlumno({ id }: { id: string }) {
                       <br />
                       {textoVencimiento(m.estado, m.diasRestantes, m.vigenteHasta).replace(/ \(.*\)/, '')}
                     </div>
+                    {m.estado === 'Vencido' && puedeEditar && (
+                      <button
+                        type="button"
+                        className="btn btn-link btn-sm p-0 text-secondary"
+                        onClick={async () => {
+                          if (await dejarDisciplina(a, m)) void recargar()
+                        }}
+                      >
+                        Ya no viene a {m.disciplina}
+                      </button>
+                    )}
                   </div>
                 ))}
               </div>
