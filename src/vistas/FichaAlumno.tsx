@@ -162,6 +162,14 @@ export function FichaAlumno({ id }: { id: string }) {
               <span className="text-secondary small">Total pagado</span>
               <span className="fs-4 fw-bold tabular">{bs(r.totalPagado)}</span>
             </div>
+            {(r.debe ?? 0) > 0 && (
+              <div className="d-flex justify-content-between small mb-1">
+                <span className="text-warning-emphasis fw-semibold">Debe</span>
+                <a href="#/deudas" className="fw-semibold text-warning-emphasis tabular">
+                  {bs(r.debe!)}
+                </a>
+              </div>
+            )}
             <div className="d-flex justify-content-between small mb-1">
               <span className="text-secondary">Pagos</span>
               <span>{r.pagos}</span>
@@ -382,10 +390,16 @@ function TablaPagos({ cobros, onVer }: { cobros: CobroDetalle[]; onVer: (id: str
               <td className="small tachado">{c.lineas.map((l) => (l.cantidad > 1 ? `${l.cantidad}× ${l.descripcion}` : l.descripcion)).join(', ')}</td>
               <td className="num small">{c.descuento > 0 ? `-${bs(c.descuento)}` : '—'}</td>
               <td className="num fw-semibold tachado">{bs(c.total)}</td>
-              <td className="small">{c.pagos.map((p) => NOMBRE_MEDIO[p.medio]).join(' + ') || '—'}</td>
+              <td className="small">{c.esDeuda ? ((c.saldo ?? 0) > 0 ? 'Debe' : 'Deuda pagada') : c.pagos.map((p) => NOMBRE_MEDIO[p.medio]).join(' + ') || '—'}</td>
               <td className="small">{!c.requiereFactura ? '—' : c.numeroFactura ? `N° ${c.numeroFactura}` : <span className="text-warning-emphasis fw-semibold">Pendiente</span>}</td>
               <td>
-                <PuntoEstado si={c.anulado ? 'Anulado' : 'Pagado'} color={c.anulado ? COLOR_PERIODO.Anulado : COLOR_PERIODO.Vigente} />
+                {c.anulado ? (
+                  <PuntoEstado si="Anulado" color={COLOR_PERIODO.Anulado} />
+                ) : c.esDeuda && (c.saldo ?? 0) > 0 ? (
+                  <PuntoEstado si="Debe" color="#fd7e14" />
+                ) : (
+                  <PuntoEstado si="Pagado" color={COLOR_PERIODO.Vigente} />
+                )}
               </td>
               <td className="acciones">
                 <BotonIcono icono="ojo" titulo="Ver detalle" onClick={() => onVer(c.id)} />

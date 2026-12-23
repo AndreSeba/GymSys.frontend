@@ -40,6 +40,11 @@ export function fechaHora(iso: string): string {
   return new Date(iso).toLocaleString('es-BO', { timeZone: ZONA, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
 }
 
+/** Instante → 27/11/2026 (el día en hora de Bolivia). */
+export function fechaDia(iso: string): string {
+  return new Date(iso).toLocaleDateString('es-BO', { timeZone: ZONA, day: '2-digit', month: '2-digit', year: 'numeric' })
+}
+
 export function hora(iso: string): string {
   return new Date(iso).toLocaleTimeString('es-BO', { timeZone: ZONA, hour: '2-digit', minute: '2-digit', hour12: false })
 }

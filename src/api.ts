@@ -1,6 +1,6 @@
 import type {
   AjustesNegocio, Alumno, AlumnoFicha, Apariencia, Egreso, FilaImportar, Planilla, ResultadoImportacion, TipoEgreso, CobroResumen, Comprobante, DatosNegocio, Disciplina, EstadoMembresia, GuardarDisciplina, GimnasioResumen, GuardarAlumno, GuardarPlan,
-  Banner, GuardarOferta, GuardarProducto, HistorialVentas, Oferta, PaginaPublica, Inicio, MedioDePago, NuevoCobro, PendienteFactura, PermisoInfo, Plan, Producto, ReporteTurno, RolGimnasio, Sesion, Ticket,
+  Banner, Deuda, GuardarOferta, GuardarProducto, HistorialVentas, Oferta, PaginaPublica, Inicio, MedioDePago, NuevoCobro, PendienteFactura, PermisoInfo, Plan, Producto, ReporteTurno, RolGimnasio, Sesion, Ticket,
   Sucursal, TurnoCaja, Usuario, UsuarioSesion,
 } from './tipos'
 
@@ -217,6 +217,7 @@ export const api = {
   cobrar: (c: NuevoCobro) => pedir<Ticket>('POST', '/cobros', c),
   ticket: (id: string) => pedir<Ticket>('GET', `/cobros/${id}/ticket`),
   cobrosDelDia: (dia?: string) => pedir<CobroResumen[]>('GET', '/cobros' + qs({ dia })),
+  deudas: (alumnoId?: string) => pedir<Deuda[]>('GET', '/cobros/deudas' + qs({ alumnoId })),
   pendientesFactura: () => pedir<PendienteFactura[]>('GET', '/cobros/pendientes-factura'),
   registrarFactura: (id: string, numeroFactura: string) => pedir<void>('PUT', `/cobros/${id}/factura`, { numeroFactura }),
   anularCobro: (id: string, motivo: string) => pedir<Ticket>('PUT', `/cobros/${id}/anular`, { motivo }),

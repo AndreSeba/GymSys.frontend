@@ -81,7 +81,7 @@ function Historial() {
   const [desde, setDesde] = useState(rango('mes').desde)
   const [hasta, setHasta] = useState(rango('mes').hasta)
   const [medio, setMedio] = useState<MedioDePago | ''>('')
-  const [estado, setEstado] = useState<'validos' | 'anulados' | 'todos'>('validos')
+  const [estado, setEstado] = useState<'validos' | 'anulados' | 'deudas' | 'todos'>('validos')
   const [texto, setTexto] = useState('')
   const [datos, setDatos] = useState<HistorialVentas | null>(null)
   const [viendo, setViendo] = useState<string | null>(null)
@@ -165,6 +165,7 @@ function Historial() {
           <Campo etiqueta="Estado" className="col-6 col-md-2">
             <select className="form-select form-select-sm" value={estado} onChange={(e) => setEstado(e.target.value as typeof estado)}>
               <option value="validos">Válidos</option>
+              <option value="deudas">Deudas sin pagar</option>
               <option value="anulados">Anulados</option>
               <option value="todos">Todos</option>
             </select>
@@ -213,10 +214,15 @@ function Historial() {
         </div>
         <div className="col-12 col-md-2">
           <div className="kpi">
-            <div className="kpi-etiqueta">Anulados</div>
+            <div className="kpi-etiqueta">{t && (t.porCobrar ?? 0) > 0 ? 'Por cobrar' : 'Anulados'}</div>
             <div className="kpi-valor" style={{ fontSize: '1.15rem' }}>
-              {t ? t.anulados : '—'}
+              {t ? ((t.porCobrar ?? 0) > 0 ? bs(t.porCobrar!) : t.anulados) : '—'}
             </div>
+            {t && (t.porCobrar ?? 0) > 0 && (
+              <div className="small text-secondary">
+                {t.deudas} {t.deudas === 1 ? 'deuda' : 'deudas'} · {t.anulados} anulados
+              </div>
+            )}
           </div>
         </div>
       </div>

@@ -11,6 +11,7 @@ import { Alumnos } from './vistas/Alumnos'
 import { Caja } from './vistas/Caja'
 import { Catalogo } from './vistas/Catalogo'
 import { Cobrar } from './vistas/Cobrar'
+import { Deudas } from './vistas/Deudas'
 import { DetalleCobro } from './vistas/DetalleCobro'
 import { Inicio } from './vistas/Inicio'
 import { Login } from './vistas/Login'
@@ -18,7 +19,7 @@ import { Plataforma } from './vistas/Plataforma'
 import { Ventas } from './vistas/Ventas'
 
 /* Navegación por hash (#/cobrar, #/alumnos/{id}…): sin dependencias y funciona al recargar. */
-export type Ruta = 'inicio' | 'cobrar' | 'alumnos' | 'caja' | 'catalogo' | 'ventas' | 'ajustes' | 'plataforma'
+export type Ruta = 'inicio' | 'cobrar' | 'alumnos' | 'deudas' | 'caja' | 'catalogo' | 'ventas' | 'ajustes' | 'plataforma'
 
 // Cada sección se muestra si el usuario tiene alguno de sus permisos. ("principal": va en la barra de abajo del celular.)
 const SECCIONES: { ruta: Ruta; texto: string; icono: NombreIcono; permisos: string[]; principal: boolean }[] = [
@@ -26,6 +27,7 @@ const SECCIONES: { ruta: Ruta; texto: string; icono: NombreIcono; permisos: stri
   { ruta: 'cobrar', texto: 'Cobrar', icono: 'cobrar', permisos: ['cobros.crear'], principal: true },
   { ruta: 'alumnos', texto: 'Alumnos', icono: 'alumnos', permisos: ['alumnos.ver'], principal: true },
   { ruta: 'caja', texto: 'Caja', icono: 'caja', permisos: ['caja.operar'], principal: true },
+  { ruta: 'deudas', texto: 'Deudas', icono: 'billete', permisos: ['cobros.crear', 'ventas.ver'], principal: false },
   { ruta: 'catalogo', texto: 'Catálogo', icono: 'bolsa', permisos: ['catalogo.editar', 'stock.reponer'], principal: false },
   { ruta: 'ventas', texto: 'Pagos', icono: 'billete', permisos: ['ventas.ver', 'facturas.gestionar'], principal: false },
   { ruta: 'ajustes', texto: 'Configuración', icono: 'ajustes', permisos: ['ajustes.negocio', 'usuarios.gestionar', 'sucursales.gestionar'], principal: false },
@@ -158,6 +160,8 @@ export function App() {
         return <Alumnos alumnoId={hash.param} />
       case 'caja':
         return <Caja />
+      case 'deudas':
+        return <Deudas />
       case 'catalogo':
         return <Catalogo pestanaInicial={hash.param} />
       case 'ventas':
@@ -197,6 +201,7 @@ export function App() {
   const verAlumnos = permitidas.some((s) => s.ruta === 'alumnos')
   const verCobrar = permitidas.some((s) => s.ruta === 'cobrar')
   const verCaja = permitidas.some((s) => s.ruta === 'caja')
+  const verDeudas = permitidas.some((s) => s.ruta === 'deudas')
   const verVentas = permitidas.some((s) => s.ruta === 'ventas')
   const verCatalogo = permitidas.some((s) => s.ruta === 'catalogo')
   const verAjustes = permitidas.some((s) => s.ruta === 'ajustes')
@@ -310,6 +315,18 @@ export function App() {
                         )}
                       </a>
                     </>
+                  )}
+
+                  {verDeudas && (
+                    <a href="#/deudas" className={`item-nav-gk ${actual.ruta === 'deudas' ? 'activo' : ''}`} title="Planes activados para pagar después">
+                      <Icono n="billete" t={18} />
+                      <span className="ocultar-colapsado flex-grow-1 text-truncate">Deudas</span>
+                      {resumen && (resumen.deudas ?? 0) > 0 && (
+                        <span className="badge-gk badge-gk-naranja ocultar-colapsado" title={`Por cobrar ${bs(resumen.montoDeudas ?? 0)}`}>
+                          {resumen.deudas}
+                        </span>
+                      )}
+                    </a>
                   )}
 
                   {verCaja && (

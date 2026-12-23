@@ -298,6 +298,12 @@ export function TicketCobro({ t }: { t: Ticket }) {
           <span>{bs(p.monto)}</span>
         </div>
       ))}
+      {t.esDeuda && (
+        <div className="fila negrita">
+          <span>{(t.saldo ?? 0) > 0 ? 'QUEDA DEBIENDO' : 'DEUDA PAGADA'}</span>
+          <span>{bs((t.saldo ?? 0) > 0 ? t.saldo! : t.total)}</span>
+        </div>
+      )}
       {t.requiereFactura && (
         <>
           <div className="raya" />

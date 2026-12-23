@@ -1,17 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, puede } from '../api'
 import { ir } from '../App'
-import { bs, fecha, hoyIso, limpio, numero, r2, sumarDias, sumarMeses, textoVencimiento } from '../formato'
+import { bs, fecha, fechaDia, hoyIso, limpio, numero, r2, sumarDias, sumarMeses, textoVencimiento } from '../formato'
 import { Icono } from '../Icono'
 import { BotonWhatsAppTicket, imprimir, TicketCobro } from '../impresion'
-import type { Alumno, EstadoMembresia, Horario, MedioDePago, NuevoCobro, Oferta, Plan, Producto, Ticket, TipoDescuento, TurnoCaja } from '../tipos'
+import type { Alumno, Deuda, EstadoMembresia, Horario, MedioDePago, NuevoCobro, Oferta, Plan, Producto, Ticket, TipoDescuento, TurnoCaja } from '../tipos'
 import { Avatar, avisar, avisarError, Buscador, Cargando, EstadoBadge, Modal, useDatos } from '../ui'
 import { AlertaCajaCerrada } from './Caja'
 import { FormAlumno } from './FormAlumno'
 
 type Item = {
   clave: string
-  tipo: 'plan' | 'producto'
+  tipo: 'plan' | 'producto' | 'deuda'
   id: string
   nombre: string
   precio: number
@@ -25,10 +25,11 @@ type Item = {
   libre?: { monto: string; hasta: string; dias?: number }
   /** Detalle corto que va al ticket ("pagó medio mes"). */
   nota?: string
-  /** Inicio del periodo elegido a mano. Al renovar tarde: 'sigue' = siguió viniendo (mantiene el ciclo), 'hoy' = empieza hoy. */
-  inicio?: { modo: 'sigue' | 'hoy' | 'fecha'; fecha?: string }
+  /** Pago de una deuda anterior (se paga completa). */
+  deuda?: Deuda
 }
-type Medio = MedioDePago | 'Mixto'
+// 'Debe': activa los planes sin cobrar; queda como deuda y entra a la caja el día que se paga.
+type Medio = MedioDePago | 'Mixto' | 'Debe'
 
 // Clave local de cada ítem del carrito. (crypto.randomUUID no existe al abrir por la IP de la red local: no es https.)
 let ultimaClave = 0
@@ -42,8 +43,6 @@ const PERIODOS_RAPIDOS: { texto: string; dias: number | null; factor: number }[]
   { texto: 'Medio mes', dias: 15, factor: 0.5 },
   { texto: '2 semanas', dias: 14, factor: 0.5 },
 ]
-// Como en el servidor (Alumno.MaximoDiasInicioAtras): más atrás no se ofrece mantener el ciclo.
-const MAX_DIAS_INICIO_ATRAS = 92
 const esFecha = (t?: string) => !!t && /^\d{4}-\d{2}-\d{2}$/.test(t)
 
 // Un plan cobrado "por clases" usa lo que escribió la cajera (N clases × monto); el resto, el precio del catálogo.
@@ -56,26 +55,23 @@ const totalDe = (i: Item) => r2(precioDe(i) * clasesDe(i))
    El valor que vale es el que devuelve el servidor en el ticket. */
 const finDelPlan = (p: Plan, desde: string) => (p.duracionUnidad === 'Meses' ? sumarDias(sumarMeses(desde, p.duracionCantidad), -1) : sumarDias(desde, p.duracionCantidad - 1))
 
-type EntradaVigencia = { plan: Plan; porClases: boolean; hastaLibre?: string; diasLibre?: number; inicio?: Item['inicio'] }
-/** Vencido: la vigencia anterior de esa disciplina ya terminó; se pregunta si siguió viniendo (solo si así el periodo nuevo sigue vigente hoy). */
-type Vigencia = { desde: string; hasta: string; auto: string; vencio: string | null; puedeSeguir: boolean }
+type EntradaVigencia = { plan: Plan; porClases: boolean; hastaLibre?: string; diasLibre?: number }
+/** Si sigue vigente, el periodo nuevo empieza cuando termina el actual; si ya venció, empieza hoy.
+    (Quien sigue viniendo sin pagar queda con una deuda a tiempo, en vez de correr las fechas al pagar tarde.) */
+type Vigencia = { desde: string; hasta: string }
 
 function vigencias(alumno: Alumno | null, planes: EntradaVigencia[]): (Vigencia | null)[] {
   const hoy = hoyIso()
   const hastaPorDisciplina = new Map<string, string>()
   for (const m of alumno?.membresias ?? []) hastaPorDisciplina.set(m.disciplinaId ?? '', m.vigenteHasta)
-  return planes.map(({ plan: p, porClases, hastaLibre, diasLibre, inicio }) => {
+  return planes.map(({ plan: p, porClases, hastaLibre, diasLibre }) => {
     if (porClases || p.duracionUnidad === 'SinDuracion') return null // clase suelta / pase / por clases: no crea vigencia
     const clave = p.disciplinaId ?? ''
     const anterior = hastaPorDisciplina.get(clave)
-    const auto = anterior && anterior >= hoy ? sumarDias(anterior, 1) : hoy
-    const vencio = anterior && anterior < hoy ? anterior : null
-    const seguiria = vencio ? sumarDias(vencio, 1) : null
-    const puedeSeguir = !!seguiria && seguiria >= sumarDias(hoy, -MAX_DIAS_INICIO_ATRAS) && (diasLibre ? sumarDias(seguiria, diasLibre - 1) : finDelPlan(p, seguiria)) >= hoy
-    const desde = inicio?.modo === 'sigue' && seguiria ? seguiria : inicio?.modo === 'fecha' && esFecha(inicio.fecha) ? inicio.fecha! : auto
+    const desde = anterior && anterior >= hoy ? sumarDias(anterior, 1) : hoy
     const hasta = diasLibre ? sumarDias(desde, diasLibre - 1) : esFecha(hastaLibre) ? hastaLibre! : finDelPlan(p, desde)
     hastaPorDisciplina.set(clave, hasta)
-    return { desde, hasta, auto, vencio, puedeSeguir }
+    return { desde, hasta }
   })
 }
 
@@ -103,6 +99,9 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
   const [ticket, setTicket] = useState<Ticket | null>(null)
   const puedeDescontar = puede('cobros.descuento')
   const puedeEditarAlumno = puede('alumnos.editar')
+  const puedeDejarDeuda = puede('cobros.deuda')
+  // Deudas pendientes del alumno elegido: se pueden sumar al cobro para pagarlas.
+  const [deudas, setDeudas] = useState<Deuda[]>([])
   // Plan tocado sin alumno elegido: se pregunta para quién es antes de agregarlo.
   const [planSinAlumno, setPlanSinAlumno] = useState<Plan | null>(null)
   // Plan con varios horarios: se pregunta en cuál viene (al agregar o al cambiar desde el carrito).
@@ -119,6 +118,16 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
     setRazon(alumno?.razonSocial ?? alumno?.nombre ?? '')
     setNit(alumno?.nit ?? alumno?.ci ?? '')
   }, [alumno])
+
+  const cargarDeudas = (a: Alumno | null) => {
+    if (!a) return setDeudas([])
+    api.deudas(a.id).then(setDeudas, () => setDeudas([]))
+  }
+  useEffect(() => {
+    cargarDeudas(alumno)
+    // Las deudas de otra alumna no se pagan en este cobro.
+    setItems((l) => l.filter((i) => i.tipo !== 'deuda' || i.deuda?.alumnoId === alumno?.id))
+  }, [alumno?.id])
 
   const cantidadItems = items.reduce((s, i) => s + clasesDe(i), 0)
   const subtotal = r2(items.reduce((s, i) => s + totalDe(i), 0))
@@ -145,11 +154,21 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
     () =>
       vigencias(
         alumno,
-        items.filter((i) => i.tipo === 'plan').map((i) => ({ plan: i.plan!, porClases: !!i.porClases, hastaLibre: i.libre?.hasta, diasLibre: i.libre?.dias, inicio: i.inicio })),
+        items.filter((i) => i.tipo === 'plan').map((i) => ({ plan: i.plan!, porClases: !!i.porClases, hastaLibre: i.libre?.hasta, diasLibre: i.libre?.dias })),
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [alumno, items.map((i) => [i.id, i.porClases ? '*' : '', i.libre?.hasta, i.libre?.dias, i.inicio?.modo, i.inicio?.fecha].join('|')).join()],
+    [alumno, items.map((i) => [i.id, i.porClases ? '*' : '', i.libre?.hasta, i.libre?.dias].join('|')).join()],
   )
+
+  // Solo los planes pueden quedar como deuda (y no se paga una deuda dejando otra).
+  const sePuedeDejarDeuda = puedeDejarDeuda && !!alumno && items.length > 0 && items.every((i) => i.tipo === 'plan')
+  const debe = medio === 'Debe'
+  useEffect(() => {
+    if (debe && !sePuedeDejarDeuda) setMedio('Efectivo')
+  }, [debe, sePuedeDejarDeuda])
+  useEffect(() => {
+    if (debe) setConFactura(false)
+  }, [debe])
 
   // Propone sola la mejor oferta mientras la cajera no haya puesto un descuento a mano ni quitado la oferta.
   useEffect(() => {
@@ -200,7 +219,11 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
       }),
     )
   }
-  function editarItem(clave: string, cambio: Partial<Pick<Item, 'nota' | 'inicio'>>) {
+  function agregarDeuda(d: Deuda) {
+    if (items.some((i) => i.deuda?.cobroId === d.cobroId)) return
+    setItems((l) => [...l, { clave: nuevaClave(), tipo: 'deuda', id: d.cobroId, nombre: `Deuda N° ${d.numero}`, precio: d.monto, cantidad: 1, deuda: d }])
+  }
+  function editarItem(clave: string, cambio: Partial<Pick<Item, 'nota'>>) {
     setItems((l) => l.map((i) => (i.clave === clave ? { ...i, ...cambio } : i)))
   }
   function editarPorClases(clave: string, cambio: Partial<{ clases: string; monto: string }>) {
@@ -249,16 +272,10 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
       return !(precioDe(i) > 0) || !esFecha(i.libre.hasta) || (v != null && i.libre.hasta < v.desde)
     })
     if (malLibre) return `Indica el monto y una fecha de vigencia válida para ${malLibre.nombre}`
-    const sinRespuesta = items.find((i) => {
-      const v = i.tipo === 'plan' ? vistaVigencias[ordenPlanes.indexOf(i.clave)] : null
-      return v?.puedeSeguir && !i.inicio
-    })
-    if (sinRespuesta) return `Indica si ${alumno?.nombre ?? 'la alumna'} siguió viniendo después de que venció ${sinRespuesta.nombre}`
-    const malInicio = items.find((i) => i.inicio?.modo === 'fecha' && !esFecha(i.inicio.fecha))
-    if (malInicio) return `Indica la fecha de inicio de ${malInicio.nombre}`
     const malPorClases = items.find((i) => i.porClases && (clasesDe(i) < 1 || clasesDe(i) > 99 || !(precioDe(i) > 0)))
     if (malPorClases) return `Indica las clases y el monto por clase de ${malPorClases.nombre}`
     if (items.some((i) => i.tipo === 'plan' && !i.porClases && i.plan!.duracionUnidad !== 'SinDuracion') && !alumno) return 'Elige al alumno para cobrar el plan'
+    if (debe && !sePuedeDejarDeuda) return 'Solo los planes pueden quedar como deuda'
     if (medio === 'Efectivo' && montoRecibido > 0 && montoRecibido < total) return 'El monto recibido no alcanza'
     if (medio === 'Mixto' && (!(qrMixto > 0) || qrMixto >= total)) return 'Indica cuánto paga por QR en el pago mixto'
     if (conFactura && (!razon.trim() || !nit.trim())) return 'Completa razón social y NIT para la factura'
@@ -268,7 +285,9 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
   async function cobrar() {
     if (problema) return avisar(problema, 'error')
     const pagos =
-      total === 0
+      total === 0 || debe
+        ? []
+        : total === 0
         ? []
         : medio === 'Mixto'
           ? [
@@ -279,17 +298,17 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
     const cobro: NuevoCobro = {
       alumnoId: alumno?.id ?? null,
       lineas: items.map((i) =>
-        i.tipo === 'plan'
+        i.tipo === 'deuda'
+          ? { deudaId: i.id, cantidad: 1 }
+          : i.tipo === 'plan'
           ? (() => {
               const v = vistaVigencias[ordenPlanes.indexOf(i.clave)]
-              const manual = v && i.inicio && i.inicio.modo !== 'hoy' && v.desde !== v.auto
               return {
                 planId: i.id,
                 horarioId: i.horario?.id ?? null,
                 cantidad: 1,
                 ...(i.porClases ? { clases: clasesDe(i), precioPorClase: precioDe(i) } : {}),
                 ...(i.libre && v ? { montoLibre: precioDe(i), vigenteHasta: i.libre.dias ? v.hasta : i.libre.hasta } : {}),
-                ...(manual ? { vigenteDesde: v.desde } : {}),
                 ...(!i.porClases && limpio(i.nota ?? '') ? { nota: limpio(i.nota ?? '')! } : {}),
               }
             })()
@@ -298,7 +317,8 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
       descuento: !ofertaActiva && descuento > 0 && descTipo ? { tipo: descTipo, valor: valorDesc, motivo: limpio(descMotivo) } : null,
       ofertaId: ofertaActiva ? ofertaActiva.oferta.id : null,
       pagos,
-      factura: conFactura ? { razonSocial: razon.trim(), nit: nit.trim() } : null,
+      factura: conFactura && !debe ? { razonSocial: razon.trim(), nit: nit.trim() } : null,
+      dejarDeuda: debe,
     }
     setEnviando(true)
     try {
@@ -306,6 +326,7 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
       setTicket(t)
       void recargarCaja()
       void recargarCatalogo() // el stock cambió
+      cargarDeudas(alumno)
     } catch (e) {
       avisarError(e)
     } finally {
@@ -368,6 +389,24 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
                     Cambiar
                   </button>
                 </div>
+                {deudas.length > 0 && (
+                  <div className="aviso-deuda w-100">
+                    <Icono n="alerta" t={15} />
+                    <div className="min-w-0 flex-grow-1">
+                      <strong>Debe {bs(deudas.reduce((s, d) => s + d.monto, 0))}</strong>
+                      {deudas.map((d) => (
+                        <div key={d.cobroId} className="small text-secondary text-truncate">
+                          {d.detalle} · desde el {fechaDia(d.fecha)}
+                        </div>
+                      ))}
+                    </div>
+                    {deudas.some((d) => !items.some((i) => i.deuda?.cobroId === d.cobroId)) && (
+                      <button className="btn btn-sm btn-warning" onClick={() => deudas.forEach(agregarDeuda)}>
+                        Cobrar deuda
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             ) : (
               <BuscadorAlumno onElegir={setAlumno} />
@@ -397,6 +436,23 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
                   const v = i.tipo === 'plan' && alumno ? vistaVigencias[ordenPlanes.indexOf(i.clave)] : null
                   const sinDuracion = i.plan?.duracionUnidad === 'SinDuracion'
                   const variosHorarios = i.plan && i.plan.horarios.length > 1
+                  if (i.tipo === 'deuda')
+                    return (
+                      <div key={i.clave} className="fila-lista">
+                        <div className="min-w-0 flex-grow-1">
+                          <div className="fw-medium lh-sm">Pago de deuda N° {i.deuda!.numero}</div>
+                          <div className="small text-secondary text-truncate">
+                            {i.deuda!.detalle} · desde el {fechaDia(i.deuda!.fecha)}
+                          </div>
+                        </div>
+                        <div className="tabular fw-semibold text-end" style={{ minWidth: 78 }}>
+                          {bs(i.precio)}
+                        </div>
+                        <button className="btn btn-sm btn-link text-secondary p-1" onClick={() => cambiarCantidad(i.clave, -1)} aria-label="Quitar" title="Quitar">
+                          <Icono n="basura" t={15} />
+                        </button>
+                      </div>
+                    )
                   if (i.tipo === 'producto')
                     return (
                       <div key={i.clave} className="fila-lista">
@@ -423,14 +479,6 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
                   const conDuracion = !i.plan?.esTaller && !sinDuracion
                   const esOtro = !!i.libre && !i.libre.dias
                   const elegirOtro = () => (esOtro ? elegirPeriodo(i.clave, PERIODOS_RAPIDOS[0]) : i.libre ? editarLibre(i.clave, { dias: undefined, hasta: v?.hasta ?? '' }) : alternarLibre(i.clave, v?.hasta ?? ''))
-                  const preguntar = !!v?.vencio && (v.puedeSeguir || !!i.inicio)
-                  const opcionesInicio = v?.vencio
-                    ? [
-                        ...(v.puedeSeguir ? [{ modo: 'sigue' as const, titulo: 'Sí, siguió viniendo', detalle: `Mantiene su ciclo · desde el ${fecha(sumarDias(v.vencio, 1))}` }] : []),
-                        { modo: 'hoy' as const, titulo: 'No, empieza hoy', detalle: `Desde el ${fecha(v.auto)}` },
-                        { modo: 'fecha' as const, titulo: 'Otra fecha', detalle: 'Elegir el día de inicio' },
-                      ]
-                    : []
                   return (
                     <div key={i.clave} className="linea-plan">
                       <div className="linea-cab">
@@ -513,46 +561,6 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
                           <span>Detalle en el ticket</span>
                           <input className="form-control form-control-sm" maxLength={60} placeholder="Opcional. Ej.: pagó medio mes" value={i.nota ?? ''} onChange={(e) => editarItem(i.clave, { nota: e.target.value })} />
                         </label>
-                      )}
-
-                      {preguntar && v?.vencio && (
-                        <div className={`aviso-inicio ${i.inicio ? 'respondido' : ''}`} role="radiogroup" aria-labelledby={`ai-${i.clave}`}>
-                          <div className="aviso-cab" id={`ai-${i.clave}`}>
-                            <Icono n="alerta" t={15} />
-                            <span>
-                              <strong>Venció el {fecha(v.vencio)}</strong>
-                              <span>¿Siguió viniendo después de esa fecha?</span>
-                            </span>
-                          </div>
-                          {opcionesInicio.map((op) => {
-                            const activa = i.inicio?.modo === op.modo
-                            return (
-                              <label key={op.modo} className={`opcion-inicio ${activa ? 'activa' : ''}`}>
-                                <input
-                                  type="radio"
-                                  className="form-check-input"
-                                  name={`inicio-${i.clave}`}
-                                  checked={activa}
-                                  onChange={() => editarItem(i.clave, { inicio: op.modo === 'fecha' ? { modo: 'fecha', fecha: i.inicio?.fecha ?? sumarDias(v.vencio!, 1) } : { modo: op.modo } })}
-                                />
-                                <span className="min-w-0">
-                                  <span className="d-block fw-medium">{op.titulo}</span>
-                                  <span className="d-block text-secondary">{op.detalle}</span>
-                                </span>
-                              </label>
-                            )
-                          })}
-                          {i.inicio?.modo === 'fecha' && (
-                            <input
-                              className="form-control form-control-sm mt-1"
-                              type="date"
-                              aria-label="Empieza el"
-                              min={sumarDias(v.vencio, 1)}
-                              value={i.inicio.fecha ?? ''}
-                              onChange={(e) => editarItem(i.clave, { inicio: { modo: 'fecha', fecha: e.target.value } })}
-                            />
-                          )}
-                        </div>
                       )}
 
                       <div className="linea-pie">
@@ -682,12 +690,22 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
                   <div>
                     <div className="small fw-semibold mb-2">¿Cómo paga?</div>
                     <div className="medios mb-2">
-                      {(['Efectivo', 'Qr', 'Tarjeta', 'Mixto'] as Medio[]).map((m) => (
-                        <button key={m} className={`btn btn-outline-dark-tema ${medio === m ? 'active' : ''}`} onClick={() => setMedio(m)}>
+                      {(['Efectivo', 'Qr', 'Tarjeta', 'Mixto', ...(sePuedeDejarDeuda ? ['Debe'] : [])] as Medio[]).map((m) => (
+                        <button
+                          key={m}
+                          className={`btn btn-outline-dark-tema ${medio === m ? 'active' : ''}`}
+                          title={m === 'Debe' ? 'Activa el plan y paga después: queda como deuda' : undefined}
+                          onClick={() => setMedio(m)}
+                        >
                           {m === 'Qr' ? 'QR' : m}
                         </button>
                       ))}
                     </div>
+                    {debe && (
+                      <div className="small text-secondary">
+                        El plan se activa hoy y <strong>{alumno?.nombre}</strong> queda debiendo {bs(total)}. No entra a la caja hasta que pague.
+                      </div>
+                    )}
                     {medio === 'Efectivo' && (
                       <div className="d-flex align-items-center gap-2">
                         <div className="input-group input-group-sm" style={{ maxWidth: 170 }}>
@@ -715,7 +733,7 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
                 )}
 
                 {/* factura */}
-                <div>
+                <div className={debe ? 'd-none' : ''}>
                   <div className="form-check form-switch">
                     <input className="form-check-input" type="checkbox" id="conFactura" checked={conFactura} onChange={(e) => setConFactura(e.target.checked)} />
                     <label className="form-check-label small fw-semibold" htmlFor="conFactura">
@@ -732,7 +750,7 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
 
                 {problema && <div className="small text-danger text-center fw-medium">{problema}</div>}
                 <button className="btn btn-primary btn-lg w-100" disabled={enviando || !!problema} onClick={cobrar}>
-                  {enviando ? 'Cobrando…' : `Cobrar ${bs(total)}`}
+                  {enviando ? 'Guardando…' : debe ? `Dejar deuda ${bs(total)}` : `Cobrar ${bs(total)}`}
                 </button>
               </div>
             )}
@@ -794,7 +812,7 @@ export function Cobrar({ alumnoInicialId }: { alumnoInicialId: string | null }) 
 
       {ticket && (
         <Modal
-          titulo={`Cobro N° ${ticket.numero} registrado`}
+          titulo={ticket.esDeuda ? `Deuda N° ${ticket.numero} registrada` : `Cobro N° ${ticket.numero} registrado`}
           ancho="sm"
           onCerrar={() => {
             setTicket(null)

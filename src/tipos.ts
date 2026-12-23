@@ -79,7 +79,7 @@ export type ResultadoImportacion = {
   filas: { fila: number; nombre: string; estado: 'nuevo' | 'existente' | 'error'; detalle: string }[]
 }
 export type GuardarAlumno = Pick<Alumno, 'nombre' | 'ci' | 'telefono' | 'email' | 'razonSocial' | 'nit' | 'notas'>
-export type ResumenAlumno = { totalPagado: number; totalMembresias: number; totalProductos: number; pagos: number; alumnoDesde: string; ultimoPago: string | null }
+export type ResumenAlumno = { totalPagado: number; totalMembresias: number; totalProductos: number; pagos: number; alumnoDesde: string; ultimoPago: string | null; debe?: number }
 export type CobroDetalle = {
   id: string
   numero: number
@@ -97,6 +97,9 @@ export type CobroDetalle = {
   motivoAnulacion: string | null
   sePuedeAnular: boolean
   sucursal?: string | null
+  /** Cobro que quedó como deuda: saldo > 0 mientras no se pague. */
+  esDeuda?: boolean
+  saldo?: number
 }
 export type AlumnoFicha = { alumno: Alumno; resumen: ResumenAlumno; cobros: CobroDetalle[] }
 
@@ -236,12 +239,14 @@ export type ReporteTurno = { gimnasio: string; turno: TurnoCaja; egresos: Egreso
 export type Pago = { medio: MedioDePago; monto: number }
 export type NuevoCobro = {
   alumnoId: string | null
-  lineas: { planId?: string; horarioId?: string | null; productoId?: string; cantidad: number; clases?: number; precioPorClase?: number; montoLibre?: number; vigenteHasta?: string; vigenteDesde?: string; nota?: string }[]
+  lineas: { planId?: string; horarioId?: string | null; productoId?: string; cantidad: number; clases?: number; precioPorClase?: number; montoLibre?: number; vigenteHasta?: string; vigenteDesde?: string; nota?: string; deudaId?: string }[]
   descuento: { tipo: TipoDescuento; valor: number; motivo: string | null } | null
   /** Oferta vigente: el servidor calcula el descuento (solo sobre los planes a los que aplica). */
   ofertaId?: string | null
   pagos: Pago[]
   factura: { razonSocial: string | null; nit: string | null } | null
+  /** Activa los planes sin cobrar: queda como deuda y no entra plata a la caja. */
+  dejarDeuda?: boolean
 }
 export type TicketLinea = { descripcion: string; cantidad: number; precioUnitario: number; subtotal: number; vigenciaDesde: string | null; vigenciaHasta: string | null; horario: string | null }
 export type Ticket = {
@@ -277,8 +282,11 @@ export type Ticket = {
   anuladoPor: string | null
   sePuedeAnular: boolean
   alumnoTelefono?: string | null
+  esDeuda?: boolean
+  saldo?: number
 }
-export type CobroResumen = { id: string; numero: number; fecha: string; alumno: string | null; detalle: string; total: number; medios: string; cajero: string; requiereFactura: boolean; numeroFactura: string | null; anulado: boolean; sePuedeAnular: boolean; sucursal?: string | null }
+export type CobroResumen = { id: string; numero: number; fecha: string; alumno: string | null; detalle: string; total: number; medios: string; cajero: string; requiereFactura: boolean; numeroFactura: string | null; anulado: boolean; sePuedeAnular: boolean; sucursal?: string | null; esDeuda?: boolean; saldo?: number }
+export type Deuda = { cobroId: string; numero: number; fecha: string; alumnoId: string; alumno: string; telefono: string | null; detalle: string; monto: number; dias: number; cajero: string; sucursal: string | null }
 export type PendienteFactura = { id: string; numero: number; fecha: string; alumno: string | null; razonSocial: string; nit: string; detalle: string; total: number }
 
 export type Ingresos = { efectivo: number; qr: number; tarjeta: number; total: number; cobros: number }
@@ -296,6 +304,8 @@ export type Inicio = {
   proximosAVencer: Alumno[]
   vencidosRecientes: Alumno[]
   productosPorAgotarse: { id: string; nombre: string; stock: number; sucursal?: string | null }[]
+  deudas?: number
+  montoDeudas?: number
 }
 
 export type DatosGimnasio = { nombre: string; nit: string | null; direccion: string | null; telefono: string | null; pieTicket: string | null }
@@ -309,6 +319,6 @@ export type DatosNegocio = { nombre: string; nit: string | null; direccion: stri
 export type Comprobante = { encabezado: string | null; pie: string | null; anchoMm: number; mostrarVigencia: boolean }
 export type AjustesNegocio = { datos: DatosNegocio; apariencia: Apariencia; comprobante: Comprobante }
 
-export type TotalesVentas = { efectivo: number; qr: number; tarjeta: number; total: number; cobros: number; anulados: number; descuentos: number }
+export type TotalesVentas = { efectivo: number; qr: number; tarjeta: number; total: number; cobros: number; anulados: number; descuentos: number; porCobrar?: number; deudas?: number }
 export type HistorialVentas = { desde: string; hasta: string; totales: TotalesVentas; cobros: CobroResumen[] }
 export type GimnasioResumen = { id: string; nombre: string; activo: boolean; creadoEn: string; alumnos: number; usuarios: number; ultimoCobro: string | null }

@@ -57,6 +57,7 @@ export function TablaCobros({
               <td className="small">
                 {c.alumno ?? <span className="text-secondary">Mostrador</span>}
                 {c.anulado && <span className="badge text-bg-danger ms-1">Anulado</span>}
+                {!c.anulado && c.esDeuda && (c.saldo ?? 0) > 0 && <span className="badge text-bg-warning ms-1">Debe</span>}
                 {!c.anulado && c.requiereFactura && !c.numeroFactura && <span className="badge text-bg-warning ms-1">Factura</span>}
               </td>
               <td className="small text-secondary tachado">{c.detalle}</td>

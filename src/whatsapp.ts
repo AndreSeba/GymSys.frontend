@@ -218,6 +218,8 @@ export function textoTicketWhatsApp(t: Ticket, config = getConfigWhatsApp()): st
     lineas.push(`Pago: ${t.pagos.map((p) => `${NOMBRE_MEDIO[p.medio]} ${bs(p.monto)}`).join(' + ')}`)
   }
 
+  if (t.esDeuda) lineas.push((t.saldo ?? 0) > 0 ? `*Queda debiendo: ${bs(t.saldo!)}*` : 'Deuda pagada')
+
   if (t.requiereFactura) {
     lineas.push(`Factura: ${t.facturaRazonSocial} · NIT/CI ${t.facturaNit}${t.numeroFactura ? ` (N° ${t.numeroFactura})` : ''}`)
   }
