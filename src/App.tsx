@@ -5,7 +5,7 @@ import { Campanita } from './Campanita'
 import { bs } from './formato'
 import { Icono, type NombreIcono } from './Icono'
 import { NOMBRE_SISTEMA } from './marca'
-import type { CobroResumen, Inicio as ResumenInicio } from './tipos'
+import type { Inicio as ResumenInicio } from './tipos'
 import { Avatar, avisar, Avisos, Confirmaciones, Modal } from './ui'
 import { Ajustes } from './vistas/Ajustes'
 import { Alumnos } from './vistas/Alumnos'
@@ -13,7 +13,6 @@ import { Caja } from './vistas/Caja'
 import { Catalogo } from './vistas/Catalogo'
 import { Cobrar } from './vistas/Cobrar'
 import { Deudas } from './vistas/Deudas'
-import { DetalleCobro } from './vistas/DetalleCobro'
 import { Inicio } from './vistas/Inicio'
 import { Login } from './vistas/Login'
 import { Plataforma } from './vistas/Plataforma'
@@ -67,8 +66,6 @@ export function App() {
   const [menuUsuario, setMenuUsuario] = useState(false)
   const [vistaEmpleado, setVistaEmpleado] = useState(false)
   const [resumen, setResumen] = useState<ResumenInicio | null>(null)
-  const [ultimoAnulable, setUltimoAnulable] = useState<CobroResumen | null>(null)
-  const [cobroDeshacerId, setCobroDeshacerId] = useState<string | null>(null)
 
   useEffect(() => {
     const f = () => {
@@ -90,20 +87,11 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gimnasioId])
 
-  // Contadores en vivo para la barra lateral y botón global "Deshacer" (arriba a la derecha).
+  // Contadores en vivo para la barra lateral.
   const recargarIndicadores = () => {
     if (!sesion || sesion.usuario.esSuperAdmin) return
     if (puede('inicio.ver')) {
       api.inicio().then(setResumen, () => {})
-    }
-    if (puede('caja.operar', 'cobros.anular', 'cobros.crear')) {
-      api
-        .cobrosDelDia()
-        .then((lista) => {
-          const candidato = lista.find((c) => !c.anulado && c.sePuedeAnular) ?? null
-          setUltimoAnulable(candidato)
-        })
-        .catch(() => setUltimoAnulable(null))
     }
   }
 
@@ -568,26 +556,10 @@ export function App() {
             </div>
           </div>
 
-          {/* Arriba a la derecha (estilo Gymkhana): Deshacer + Selector de Gimnasio + Tema Oscuro/Claro + Salir */}
+          {/* Arriba a la derecha (estilo Gymkhana): Avisos + Selector de Gimnasio + Tema Oscuro/Claro + Salir */}
           <div className="ms-auto d-flex align-items-center gap-1 gap-sm-2">
             {!u.esSuperAdmin && puede('cobros.crear', 'alumnos.ver', 'ventas.ver') && (
               <Campanita usuarioId={u.id} recargarCon={`${hash.ruta}|${hash.param ?? ''}|${sucursal ?? ''}`} />
-            )}
-            {!u.esSuperAdmin && (
-              <button
-                type="button"
-                className={`btn-cabecera ${ultimoAnulable ? 'btn-undo-activo' : ''}`}
-                disabled={!ultimoAnulable}
-                onClick={() => ultimoAnulable && setCobroDeshacerId(ultimoAnulable.id)}
-                title={
-                  ultimoAnulable
-                    ? `Deshacer o revisar último cobro: #${ultimoAnulable.numero} · ${ultimoAnulable.alumno ?? 'Mostrador'} (${bs(ultimoAnulable.total)})`
-                    : 'No hay cobros recientes para deshacer en la caja actual'
-                }
-              >
-                <Icono n="deshacer" t={16} />
-                <span className="d-none d-md-inline">{ultimoAnulable ? `Deshacer #${ultimoAnulable.numero}` : 'Deshacer'}</span>
-              </button>
             )}
 
             {!u.esSuperAdmin && <SelectorSucursal />}
@@ -679,18 +651,6 @@ export function App() {
             {u.nombre} · {u.rolNombre}
           </div>
         </Modal>
-      )}
-
-      {/* Modal rápido del botón "Deshacer" arriba a la derecha */}
-      {cobroDeshacerId && (
-        <DetalleCobro
-          id={cobroDeshacerId}
-          onCerrar={() => setCobroDeshacerId(null)}
-          onCambio={() => {
-            setCobroDeshacerId(null)
-            recargarIndicadores()
-          }}
-        />
       )}
 
       <Avisos />
